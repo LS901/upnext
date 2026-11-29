@@ -1,6 +1,6 @@
-Last reviewed: 2026-11-27
+Last reviewed: 2026-11-28
 
-Sources: owner interview, 2026-11-26 (Lewis); API research, 2026-11-26: TMDB API Terms of Use (themoviedb.org/api-terms-of-use) and FAQ (developer.themoviedb.org/docs/faq); IGDB API docs (api-docs.igdb.com) and partnership page (igdb.com/api); Letterboxd API page (letterboxd.com/api-beta); community reports on HowLongToBeat wrappers; owner follow-up, 2026-11-26 (review scores); owner on books, 2026-11-26; Open Library proposal from research, not yet checked against its docs; owner on the book provider (Open Library if it is the best free source, after a comparison), 2026-11-26; owner set up the TMDB and IGDB credentials, 2026-11-26; provider clients, import and refresh built, 2026-11-26 (`src/lib/providers/`, `src/lib/catalogue/`); the branch's final review, 2026-11-26 (Before public signups); books source comparison, 2026-11-27 (Hardcover, Open Library and Google Books docs and terms); Hardcover client built, 2026-11-27 (`src/lib/providers/hardcover.ts`).
+Sources: owner interview, 2026-11-26 (Lewis); API research, 2026-11-26: TMDB API Terms of Use (themoviedb.org/api-terms-of-use) and FAQ (developer.themoviedb.org/docs/faq); IGDB API docs (api-docs.igdb.com) and partnership page (igdb.com/api); Letterboxd API page (letterboxd.com/api-beta); community reports on HowLongToBeat wrappers; owner follow-up, 2026-11-26 (review scores); owner on books, 2026-11-26; Open Library proposal from research, not yet checked against its docs; owner on the book provider (Open Library if it is the best free source, after a comparison), 2026-11-26; owner set up the TMDB and IGDB credentials, 2026-11-26; provider clients, import and refresh built, 2026-11-26 (`src/lib/providers/`, `src/lib/catalogue/`); the branch's final review, 2026-11-26 (Before public signups); books source comparison, 2026-11-27 (Hardcover, Open Library and Google Books docs and terms); Hardcover client built, 2026-11-27 (`src/lib/providers/hardcover.ts`); genres and recommendations built and the Hardcover by-genre probe done against its docs repo (`hardcoverapp/hardcover-docs`: `Searching.mdx`, `schema.graphql`), 2026-11-28 (`src/lib/recommendations/`, `supabase/migrations/20261128120000_genres.sql`).
 
 # Metadata: where item data comes from
 
@@ -11,9 +11,21 @@ The owner asked for useful item info when items are pulled in: time to finish fo
 | Media type | Provider | What we take | Why |
 |---|---|---|---|
 | Movie | TMDB | title, poster, release date, runtime (time to finish), genres, review score | The common choice for film and TV apps. Letterboxd points developers to TMDB for film data. |
-| Show | TMDB | title, poster, seasons, episode runtimes (summed per season for time to finish), review score | Has season and episode detail, so a per-season time can be derived. |
-| Game | IGDB (Twitch) | title, cover, platforms, release date, time to beat (`hastily`, `normally`, `completely`, `count`), review scores | The common game database. Its official `game_time_to_beats` endpoint gives story and 100% estimates. |
-| Book | Hardcover (GraphQL) | title, cover, release date, page count, series and position, audiobook length and narrators, review score | The only free source with structured series and audiobook data, and its terms allow our use (see Books). |
+| Show | TMDB | title, poster, seasons, episode runtimes (summed per season for time to finish), genres, review score | Has season and episode detail, so a per-season time can be derived. |
+| Game | IGDB (Twitch) | title, cover, platforms, release date, genres (the `genres` field, never `themes`), time to beat (`hastily`, `normally`, `completely`, `count`), review scores | The common game database. Its official `game_time_to_beats` endpoint gives story and 100% estimates. |
+| Book | Hardcover (GraphQL) | title, cover, release date, page count, series and position, audiobook length and narrators, genres (the first five distinct `Genre` tags of `cached_tags`), review score | The only free source with structured series and audiobook data, and its terms allow our use (see Books). |
+| Other | none (provider `manual`) | what the user typed: a title and an optional length note | There is no source. Nothing is sent to a provider, refreshed or purged (owner said, 2026-11-28). |
+
+## Genres and recommendations
+
+Owner said, 2026-11-28, except where marked as a ruling.
+
+- **Genres** come from the provider on import and refresh (`items.genres`, default `[]`, never null) and are cleared by the 150-day purge with the other provider data (INV-007); the next refresh restores them. Existing items get genres as the refresh re-imports them, with no backfill.
+- **Recommendations** appear under an **empty** search box as rows titled `{Genre} {films|TV|games|books} you might like`: up to 6 rows, the user's **pinned** genres first (pins are set on `/settings`), then each type's top two genres by the user's entry count (Dropped entries and Other left out; a show counts once however many seasons, a book once for print and audio), types taking turns. A type hidden by the Hide boxes gets no rows. Each row shows up to 10 results the user doesn't already have (for books, either version counts as owned), with the usual Add actions. With no genres and no pins the page says `Add a few things and we'll suggest more like them.` A provider failure drops only its rows, with no notice, and search itself never waits for them.
+- **By-genre queries:** TMDB `/discover/movie|tv` with `with_genres` sorted by popularity (adult titles off); IGDB `/games` filtered on one genre id and sorted by rating count; Hardcover a `search` over the `genres` field sorted by `users_count`. TMDB and IGDB genre ids are looked up from each provider's own genre list, so only an id the provider gave is sent.
+- **The Hardcover probe (2026-11-28):** Hardcover's docs site refuses automated fetches, so the docs' source repo was read instead. A by-genre query **does exist within the terms**: the book search index documents a `genres` field ("top 5 genres") and the `fields`, `weights`, `typos` and `sort` options, and `sort` accepts any documented field including `users_count`. The guide says search supports no filter besides `query`, so the undocumented `filter_by` is not used. The data is aggregate and `users_count` is only a sort key, never shown, so the terms hold. It is one top-level field and takes the search path (the 3 s queue cap). **`books.cached_tags` is a `jsonb` column whose shape is not documented**; the client reads `cached_tags.Genre[].tag` and maps any other shape to no genres without an error. A genre-list query for books is undocumented too, so the book genres offered for pinning are the ones on the user's own books. Neither was tried against the live API, by rule: if Hardcover rejects the search options, book rows simply stay absent (logged as a failed Hardcover request).
+- **Caching (INV-006):** a successful by-genre result is cached for 12 hours (`use cache`, expiring after 24), keyed on the media type and the genre only, never the user; a failure is cached for seconds so an outage never sticks; the TMDB and IGDB genre lists are cached for days. This stays within TMDB's 6-month limit (INV-007).
+- **Pins** (`user_genre_pins`, per type, genre text of 1 to 60 characters, never for Other) are the user's own and private.
 
 ## Books
 
@@ -88,7 +100,7 @@ A checklist, asked for by the owner (owner said, 2026-11-26). upnext is personal
 Release checks for the day signups open to people other than the owner, from the branch's final review (final review, 2026-11-26).
 
 - **Cap imports per user:** add a per-user import cap or rate limit before signups open. Any signed-in account can import items, and every imported item joins the global refresh queue, so one account could flood it and push everyone else's items past the 150-day purge (final review, 2026-11-26).
-- **Confirm or undo Remove:** before any notes or play-count UI lands, Remove needs a confirmation or an undo. Deleting an entry cascades to its notes, so one stray click would lose them for good (INV-003) (final review, 2026-11-26).
+- **Confirm or undo Remove:** notes and play counts now exist (2026-11-28), so Remove needs a confirmation or an undo before signups open. Deleting an entry cascades to its notes, so one stray click would lose them for good (INV-003) (final review, 2026-11-26).
 
 ## Rules of thumb
 
