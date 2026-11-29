@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/app/library/submit-button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { bookVersionsInLibrary, inLibrary, itemKey, type BookVersion, type ItemKey } from "@/lib/library/in-library";
 import { searchHardcover } from "@/lib/providers/hardcover";
@@ -87,7 +87,8 @@ async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searc
   const addFailed = [params.failed].flat()[0];
   if (addFailed === "tmdb" || addFailed === "igdb" || addFailed === "hardcover") failed.add(addFailed);
 
-  const ownError = [params.error].flat()[0] === "own-entry";
+  const errorParam = [params.error].flat()[0];
+  const ownError = errorParam === "own-entry" ? "title" : errorParam === "own-length" ? "length" : null;
 
   return (
     <div className="mt-6 grid gap-8 md:grid-cols-[1fr_10rem]">
@@ -165,11 +166,11 @@ async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searc
 // "Add your own": an entry that isn't from a provider (Other). A native form inside
 // a <details>, so it stays quiet and works without JavaScript. The form is open
 // again after a refusal, with the message beside it.
-function OwnEntryForm({ state, error }: { state: SearchState; error: boolean }) {
+function OwnEntryForm({ state, error }: { state: SearchState; error: "title" | "length" | null }) {
   const field =
     "block h-11 w-full rounded-md border border-input bg-secondary px-3 text-foreground placeholder:text-muted-foreground lg:h-10";
   return (
-    <details open={error || undefined} className="rounded-lg border border-border px-4 py-3">
+    <details open={error ? true : undefined} className="rounded-lg border border-border px-4 py-3">
       <summary className="inline-flex min-h-11 w-fit cursor-pointer items-center rounded text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-0">
         Add your own
       </summary>
@@ -180,7 +181,7 @@ function OwnEntryForm({ state, error }: { state: SearchState; error: boolean }) 
         ))}
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            Give it a title of up to {OWN_TITLE_MAX} characters.
+            {error === "length" ? `Keep the length to ${OWN_LENGTH_MAX} characters or fewer.` : `Give it a title of up to ${OWN_TITLE_MAX} characters.`}
           </p>
         )}
         <div className="flex flex-col gap-1 text-sm">
@@ -203,7 +204,7 @@ function OwnEntryForm({ state, error }: { state: SearchState; error: boolean }) 
           </p>
         </div>
         <div>
-          <Button type="submit">Add your own</Button>
+          <SubmitButton variant="default">Add your own</SubmitButton>
         </div>
       </form>
     </details>

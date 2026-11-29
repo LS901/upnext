@@ -245,4 +245,44 @@ describe("manual items (Other)", () => {
       expect(data).toEqual({ title: "Invented Old Manual", refresh_attempted_at: null, provider_data_purged_at: null });
     });
   });
+  describe("entries may point only at catalogue items or the user's own manual item", () => {
+    test.each([false, true])("another user can't add an entry for it (owner private: %s)", async (priv) => {
+      const id = await make(owner, "Invented Owners Only");
+      await setPrivate(priv);
+      const { error } = await other.client
+        .from("library_entries")
+        .insert({ item_id: id, item_media_type: "other", status: "backlog" });
+      expect(error).not.toBeNull();
+    });
+
+    test("another user can't re-point their own entry at it", async () => {
+      const id = await make(owner, "Invented Owners Only Two");
+      const { data: mine } = await other.client
+        .from("items")
+        .insert({ provider: "manual", media_type: "other", provider_id: randomUUID(), title: "Invented Mine", owner_id: other.id })
+        .select("id")
+        .single();
+      made.push(mine!.id);
+      const { data: entry, error } = await other.client
+        .from("library_entries")
+        .insert({ item_id: mine!.id, item_media_type: "other", status: "backlog" })
+        .select("id")
+        .single();
+      expect(error).toBeNull();
+      const { error: moved } = await other.client.from("library_entries").update({ item_id: id }).eq("id", entry!.id);
+      expect(moved).not.toBeNull();
+    });
+  });
+
+  describe("manual title limits", () => {
+    test.each([["blank", "   "], ["201 characters", "a".repeat(201)]])("a %s title is refused", async (_n, title) => {
+      const { error } = await manualItem(owner, title);
+      expect(error).not.toBeNull();
+    });
+    test("an update to a blank title is refused, and a 200-character one is fine", async () => {
+      const id = await make(owner, "a".repeat(200));
+      const { error } = await owner.client.from("items").update({ title: " " }).eq("id", id);
+      expect(error).not.toBeNull();
+    });
+  });
 });

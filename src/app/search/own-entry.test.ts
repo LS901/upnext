@@ -72,7 +72,7 @@ test.each([
   ["no title", { title: "" }],
   ["a blank title", { title: "   " }],
   ["a 201-character title", { title: "a".repeat(201) }],
-  ["a 101-character length", { lengthNote: "b".repeat(101) }],
+  
 ])("%s goes back with the error and the search kept, and writes nothing", async (_name, extra) => {
   await expect(addOwnEntry(own({ ...extra, exclude: ["book"] }))).rejects.toThrow(
     "redirect:/search?q=Kestrel&exclude=book&error=own-entry",
@@ -98,5 +98,12 @@ test("if the entry can't be added, the new item is removed again and the error i
 test("signed-out callers are sent to sign in and nothing is written", async () => {
   vi.mocked(getCurrentUser).mockResolvedValue(null);
   await expect(addOwnEntry(own())).rejects.toThrow("redirect:/login");
+  expect(itemInsert).not.toHaveBeenCalled();
+});
+
+test("a length note over the limit goes back with its own error, and writes nothing", async () => {
+  await expect(addOwnEntry(own({ lengthNote: "b".repeat(101), exclude: ["book"] }))).rejects.toThrow(
+    "redirect:/search?q=Kestrel&exclude=book&error=own-length",
+  );
   expect(itemInsert).not.toHaveBeenCalled();
 });

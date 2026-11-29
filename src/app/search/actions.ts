@@ -100,9 +100,8 @@ export async function addOwnEntry(formData: FormData) {
   const search = parseSearch({ q: text(formData, "q"), exclude: texts(formData, "exclude") });
   const title = text(formData, "title").trim();
   const lengthNote = text(formData, "lengthNote").trim();
-  if (!title || chars(title) > OWN_TITLE_MAX || chars(lengthNote) > OWN_LENGTH_MAX) {
-    redirect(searchHref(search, { error: "own-entry" }));
-  }
+  if (!title || chars(title) > OWN_TITLE_MAX) redirect(searchHref(search, { error: "own-entry" }));
+  if (chars(lengthNote) > OWN_LENGTH_MAX) redirect(searchHref(search, { error: "own-length" }));
 
   const supabase = await createClient();
   const { data: item, error } = await supabase
