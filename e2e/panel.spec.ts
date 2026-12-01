@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient } from "./local-supabase";
+import { hydrated, tile as libraryTile } from "./library-helpers";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 // The entry panel at /library/item/{id}. Rows are made directly in the database
@@ -157,12 +158,12 @@ test.describe("without hydration", () => {
 // With JavaScript, a link from My library opens the panel in a dialog over the
 // page (an intercepting route); the URL is still the panel's own.
 test.describe("as a dialog", () => {
-  /** My library, once hydrated (the queue's drag handle is a disabled button until then), so a link click is intercepted. */
+  /** My library, once its tile is hydrated, so a link click is intercepted. */
   async function openLibrary(page: Page, title: string) {
     await page.goto("/library");
-    await expect(page.getByRole("button", { name: `Drag to reorder ${title}` })).toBeEnabled();
+    await hydrated(libraryTile(page, title));
   }
-  const tile = (page: Page, title: string) => page.getByRole("link", { name: `Details for ${title}` });
+  const tile = libraryTile;
 
   test("a tile opens the panel as a dialog, Esc closes it and focus returns", async ({ page, account }) => {
     const title = unique("Lumen Weir");
@@ -257,6 +258,8 @@ test.describe("as a dialog", () => {
     await expect(tile(page, title)).toHaveCount(0);
     // In the page, that is: Next keeps the closed dialog in the DOM, hidden, for Back.
     await expect(page.getByRole("main").getByText(title)).toHaveCount(0);
+    // Focus lands on the page, not on <body>, now that the button that held it is gone.
+    await expect(page.getByRole("heading", { level: 1, name: "My library" })).toBeFocused();
   });
 
   test("status change inside the dialog updates it in place", async ({ page, account }) => {

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient } from "./local-supabase";
+import { closeDialog, entry, openTile, tile } from "./library-helpers";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 const APP = "http://localhost:3100";
@@ -35,16 +36,6 @@ async function addOwn(page: Page, title: string, length?: string) {
   await expect(page).toHaveURL(/added=1/);
 }
 
-function queue(page: Page) {
-  return page.getByRole("list", { name: "Other up next", exact: true });
-}
-
-function queued(page: Page, title: string) {
-  return queue(page)
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { level: 4, name: title, exact: true }) });
-}
-
 async function itemsTitled(title: string) {
   const { data, error } = await adminClient().from("items").select("id").eq("title", title);
   if (error) throw error;
@@ -55,18 +46,21 @@ test("add your own from search: it queues in Other with its length", async ({ pa
   await addOwn(page, "Invented Channel Let's Play", "24 episodes");
 
   await page.goto("/library");
-  const row = queued(page, "Invented Channel Let's Play");
-  await expect(row).toBeVisible();
-  await expect(row.getByText("Other · 24 episodes", { exact: true })).toBeVisible();
+  await expect(tile(page, "Invented Channel Let's Play")).toHaveAccessibleName("Invented Channel Let's Play, Up next");
+  const dialog = await openTile(page, "Invented Channel Let's Play");
+  await expect(dialog.locator("header").getByText("Other", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("24 episodes");
 });
 
 test("a title with markup renders as text, and no length reads just Other", async ({ page }) => {
   await addOwn(page, "<b>x</b>");
   await page.goto("/library");
-  const row = queued(page, "<b>x</b>");
-  await expect(row).toBeVisible();
-  await expect(row.getByText("Other", { exact: true })).toBeVisible();
+  await expect(tile(page, "<b>x</b>")).toBeVisible();
   await expect(page.locator("main b")).toHaveCount(0);
+  const dialog = await openTile(page, "<b>x</b>");
+  await expect(dialog.locator("header").getByText("Other", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Length", { exact: true })).toHaveCount(0);
+  await expect(dialog.locator("b")).toHaveCount(0);
 });
 
 test("a 201-character title shows the message and keeps the search", async ({ page }) => {
@@ -89,20 +83,22 @@ test("Remove deletes an Other entry and its item", async ({ page }) => {
   await addOwn(page, title, "3 hours");
   expect(await itemsTitled(title)).toHaveLength(1);
   await page.goto("/library");
-  const row = queued(page, title);
-  await row.getByRole("button", { name: "Remove" }).click();
-  await expect(row).toHaveCount(0);
+  const dialog = await openTile(page, title);
+  await dialog.getByRole("link", { name: "Remove", exact: true }).click();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page).toHaveURL("/library?type=other");
+  await expect(tile(page, title)).toHaveCount(0);
   expect(await itemsTitled(title)).toEqual([]);
 });
 
 test("a finished Other entry offers Done again", async ({ page }) => {
   await addOwn(page, "Invented Finished Thing");
   await page.goto("/library");
-  const row = queued(page, "Invented Finished Thing");
-  await row.getByLabel("Status").selectOption("finished");
-  await expect(row).toHaveCount(0);
-  const done = page.getByRole("region", { name: "Finished", exact: true });
-  const finished = done.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: "Invented Finished Thing", exact: true }) });
-  await finished.getByRole("button", { name: "Done again" }).click();
-  await expect(finished.getByText("Done 2 times")).toBeVisible();
+  const dialog = await openTile(page, "Invented Finished Thing");
+  const mine = entry(dialog, "Your entry");
+  await mine.getByRole("button", { name: "Finish", exact: true }).click();
+  await mine.getByRole("button", { name: "Done again" }).click();
+  await expect(dialog.getByText("Done 2 times")).toBeVisible();
+  await closeDialog(page);
+  await expect(tile(page, "Invented Finished Thing")).toHaveAccessibleName("Invented Finished Thing, Finished");
 });

@@ -32,3 +32,12 @@ test("All is current on All", () => {
   render(<TypeTabs current="all" counts={counts} hrefFor={hrefFor} />);
   expect(screen.getByRole("link", { name: "All (20)" }).getAttribute("aria-current")).toBe("page");
 });
+
+test("a tab listed in hideWhenEmpty is hidden at 0 and shown above 0", () => {
+  const { rerender } = render(<TypeTabs current="all" counts={{ ...counts, other: 0 }} hrefFor={hrefFor} hideWhenEmpty={["other"]} />);
+  expect(screen.queryByRole("link", { name: /^Other/ })).toBeNull();
+  // Only the listed tab is hidden: Books is empty too, and stays.
+  expect(screen.getByRole("link", { name: "Books (0)" })).toBeTruthy();
+  rerender(<TypeTabs current="all" counts={counts} hrefFor={hrefFor} hideWhenEmpty={["other"]} />);
+  expect(screen.getByRole("link", { name: "Other (1)" })).toBeTruthy();
+});

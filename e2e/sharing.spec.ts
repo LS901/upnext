@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { expect, test as base, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient } from "./local-supabase";
+import { closeDialog, openTile, tile } from "./library-helpers";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 // Sharing: user A makes a public list and writes a note; user B (and a signed-out
@@ -63,10 +64,6 @@ async function as(browser: Browser, account: Account | null, width = 1280) {
   return { context, page: await context.newPage() };
 }
 
-function libraryRow(page: Page, title: string) {
-  return page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-}
-
 async function noSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -115,26 +112,27 @@ test("A makes a public list with two entries and writes a note", async ({ page, 
   listId = (await link.getAttribute("href"))!.split("/").pop()!;
   expect(listId).toMatch(/^[0-9a-f-]{36}$/);
 
-  // Add to list from My library, for both entries; a double-click adds once.
+  // Add to list from the entry's panel on My library, for both entries; a double-click adds once.
   await page.goto("/library");
   for (const title of [FINISHED, QUEUED]) {
-    const row = libraryRow(page, title);
-    await row.getByLabel(`Add ${title} to a list`).selectOption({ label: LIST });
-    await row.getByRole("button", { name: "Add to list" }).dblclick();
-    await expect(row.getByText(`On ${LIST}`)).toBeVisible();
+    const dialog = await openTile(page, title);
+    await dialog.getByLabel(`Add ${title} to a list`).selectOption({ label: LIST });
+    await dialog.getByRole("button", { name: "Add to list" }).dblclick();
+    await expect(dialog.getByText(`On ${LIST}`)).toBeVisible();
+    await closeDialog(page);
   }
   const { data: rows } = await adminClient().from("list_entries").select("entry_id").eq("list_id", listId);
   expect(rows).toHaveLength(2);
 
-  // The note: a disclosure on the row, saved and kept after a reload.
-  const finished = libraryRow(page, FINISHED);
+  // The note: a disclosure in the panel, saved and kept after a reload.
+  const finished = await openTile(page, FINISHED);
   await finished.locator("summary", { hasText: "Note" }).click();
   await finished.getByLabel(`Note for ${FINISHED}`).fill(NOTE);
   await finished.getByRole("button", { name: "Save note" }).click();
   await page.reload();
-  const again = libraryRow(page, FINISHED);
-  await again.locator("summary", { hasText: "Note" }).click();
-  await expect(again.getByLabel(`Note for ${FINISHED}`)).toHaveValue(NOTE);
+  // The reload shows the panel as a full page.
+  await page.locator("summary", { hasText: "Note" }).click();
+  await expect(page.getByLabel(`Note for ${FINISHED}`)).toHaveValue(NOTE);
 
   // The list page, for its owner: both entries, in the order added, each removable.
   await page.goto(`/lists/${listId}`);
@@ -302,8 +300,9 @@ test("removing an entry from a list leaves it in the library", async ({ page }) 
   await page.getByRole("button", { name: `Remove ${QUEUED} from the list` }).click();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([FINISHED]);
   await page.goto("/library");
-  await expect(libraryRow(page, QUEUED)).toBeVisible();
-  await expect(libraryRow(page, QUEUED).getByText(`On ${LIST}`)).toHaveCount(0);
+  await expect(tile(page, QUEUED)).toBeVisible();
+  const dialog = await openTile(page, QUEUED);
+  await expect(dialog.getByText(`On ${LIST}`)).toHaveCount(0);
 });
 
 // Last: it renames A, which the tests above rely on.
