@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Poster } from "@/components/poster";
 import { StatusChip } from "@/components/status-chip";
 import { Card } from "@/components/ui/card";
@@ -56,8 +57,11 @@ export function itemMeta(item: ItemRow): string {
   return [TYPE_LABELS[item.mediaType], itemLength(item), formatScore(item.score, item.scoreCount, item.providerName)].join(" · ");
 }
 
-/** A queued row's poster, title and details; the page adds what goes under them. */
-export function QueuedSummary({ row }: { row: UpNextRow }) {
+/**
+ * A queued row's poster, title and details; the page adds what goes under them.
+ * With `href`, the title links there (Home: the entry's panel).
+ */
+export function QueuedSummary({ row, href }: { row: UpNextRow; href?: string }) {
   const season = row.kind === "season";
   const meta = season
     ? [...seasonDetails(row), `Time to finish: ${formatDuration(row.runtimeMinutes)}`, formatScore(row.score, row.scoreCount)]
@@ -66,7 +70,18 @@ export function QueuedSummary({ row }: { row: UpNextRow }) {
     <>
       <Poster url={row.imageUrl} title={queuedTitle(row)} size="md" mediaType={season ? "show" : row.mediaType} />
       <div className="min-w-0 flex-1 basis-32">
-        <h4 className="font-medium break-words">{queuedTitle(row)}</h4>
+        <h4 className="font-medium break-words">
+          {href ? (
+            <Link
+              href={href}
+              className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-0"
+            >
+              {queuedTitle(row)}
+            </Link>
+          ) : (
+            queuedTitle(row)
+          )}
+        </h4>
         <p className={muted}>{meta.join(" · ")}</p>
       </div>
     </>

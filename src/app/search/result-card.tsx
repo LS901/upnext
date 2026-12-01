@@ -57,7 +57,7 @@ function AddForm({
   );
 }
 
-/** `heading` is the level of the card's title: h2 in the results, h3 under a row's own h2. */
+/** `heading` is the level of the card's title: h2 in the results, h3 under a row's own h2, h4 in Home's rows. */
 export function ResultCard({
   result: r,
   owned,
@@ -71,7 +71,7 @@ export function ResultCard({
   owned: boolean;
   versions: ReadonlySet<BookVersion>;
   state: SearchState;
-  heading?: "h2" | "h3";
+  heading?: "h2" | "h3" | "h4";
   className?: string;
   returnTo?: string;
 }) {

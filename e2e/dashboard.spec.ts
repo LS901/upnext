@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { hydrated } from "./library-helpers";
 import { adminClient } from "./local-supabase";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
@@ -33,6 +34,14 @@ const test = base.extend<object, { account: Account }>({
   storageState: async ({ account }, provide) => provide(account.state),
 });
 test.describe.configure({ mode: "serial" });
+
+// Poster URLs point at the real image CDNs; never let the browser fetch them.
+test.beforeEach(async ({ context }) => {
+  await context.route(/^https:\/\/(image\.tmdb\.org|images\.igdb\.com|assets\.hardcover\.app)\//, (route) => route.abort());
+});
+
+// Recommendation rows wait on the stub providers.
+const SLOW = { timeout: 30_000 };
 
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 
@@ -122,6 +131,12 @@ async function seedLibrary(userId: string) {
 
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const rows = (scope: Locator) => scope.getByRole("listitem");
+/** The Up next number in the strip. */
+const upNextNumber = async (page: Page) =>
+  Number((await section(page, "Your numbers").textContent())!.match(/(\d+)\s*Up next/)![1]);
+/** A Show box on Home's All tab, such as "Movies (3)". */
+const showBox = (page: Page, label: string) =>
+  page.getByRole("group", { name: "Show" }).getByRole("checkbox", { name: new RegExp(`^${label} \\(`) });
 
 test("a signed-out visitor sees the landing page", async ({ browser }) => {
   const context = await browser.newContext({ baseURL: APP, storageState: { cookies: [], origins: [] } });
@@ -130,7 +145,7 @@ test("a signed-out visitor sees the landing page", async ({ browser }) => {
   await expect(page.getByRole("heading", { level: 1, name: "upnext" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   await expect(page.getByRole("heading", { name: "Release radar" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Currently on" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "In progress" })).toHaveCount(0);
   await expect(page.getByText("Keep everything you want to get to in one place, in the order you'll get to it.")).toBeVisible();
   await expect(page.getByText("Backlog")).toHaveCount(0);
   await context.close();
@@ -160,13 +175,13 @@ test("the dashboard shows your numbers, what you're on, Up next, the radar and r
   await expect(numbers).toContainText(/1\s*In progress/);
   await expect(numbers).toContainText(/2\s*Finished/);
 
-  await expect(rows(section(page, "Currently on"))).toHaveText([new RegExp(BUSY)]);
+  await expect(rows(section(page, "In progress"))).toHaveText([new RegExp(BUSY)]);
 
   // Every not-started movie is queued; the card shows the top of the queue.
   const movies = section(page, "Movies");
   await expect(movies).toContainText(QUEUED);
   await expect(rows(movies).filter({ hasText: QUEUED }).getByRole("button", { name: "Start" })).toBeVisible();
-  await expect(movies.getByRole("link", { name: "See all" })).toHaveAttribute("href", "/library#up-next");
+  await expect(movies.getByRole("link", { name: "Reorder" })).toHaveAttribute("href", "/?type=movie");
   await expect(section(page, "Games")).toContainText(LONG_GAME);
 
   const radar = section(page, "Release radar");
@@ -188,35 +203,31 @@ test("the dashboard shows your numbers, what you're on, Up next, the radar and r
   expect(width).toBeLessThanOrEqual(390);
 });
 
-test("a queue hidden in My library is hidden here too", async ({ page }) => {
-  await page.goto("/library");
-  const movies = () => page.getByRole("group", { name: "Show" }).getByRole("checkbox", { name: /^Movies/ });
-  await movies().uncheck();
-  await expect(movies()).not.toBeChecked();
-  // The queue leaving My library shows the choice is saved.
-  await expect(page.getByRole("list", { name: "Movies up next", exact: true })).toHaveCount(0);
-
+test("a queue hidden on All stays hidden there", async ({ page }) => {
   await page.goto("/");
+  await showBox(page, "Movies").uncheck();
+  await expect(showBox(page, "Movies")).not.toBeChecked();
   await expect(page.getByRole("heading", { name: "Up next", exact: true })).toBeVisible();
   await expect(section(page, "Movies")).toHaveCount(0);
   await expect(section(page, "Games")).toBeVisible();
 
-  await page.goto("/library");
-  await movies().check();
-  await expect(movies()).toBeChecked();
-  await expect(page.getByRole("list", { name: "Movies up next", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(section(page, "Movies")).toHaveCount(0);
+  await showBox(page, "Movies").check();
+  await expect(showBox(page, "Movies")).toBeChecked();
+  await expect(section(page, "Movies")).toBeVisible();
 });
 
 test("Start on the dashboard moves an entry to In progress", async ({ page }) => {
   await page.goto("/");
   await rows(section(page, "Movies")).filter({ hasText: QUEUED }).getByRole("button", { name: "Start" }).click();
   await expect(section(page, "Movies")).not.toContainText(QUEUED);
-  const current = rows(section(page, "Currently on"));
+  const current = rows(section(page, "In progress"));
   await expect(current).toHaveCount(2);
   await expect(current.filter({ hasText: QUEUED })).toHaveCount(1);
 });
 
-test("books show on the Up next tile as pages, and in a Books Up next card, the radar and Currently on", async ({
+test("books show on the Up next tile as pages, and in a Books Up next card, the radar and In progress", async ({
   page,
   account,
 }) => {
@@ -265,7 +276,7 @@ test("books show on the Up next tile as pages, and in a Books Up next card, the 
   await expect(rows(radar).filter({ hasText: `${SOON} · Audiobook` })).toContainText("Book");
 
   await rows(books).filter({ hasText: AUDIO }).getByRole("button", { name: "Start" }).click();
-  await expect(rows(section(page, "Currently on")).filter({ hasText: `${AUDIO} · Audiobook` })).toHaveCount(1);
+  await expect(rows(section(page, "In progress")).filter({ hasText: AUDIO })).toContainText("Audiobook");
 });
 
 test.describe("a dashboard per type", () => {
@@ -318,7 +329,7 @@ test.describe("a dashboard per type", () => {
     await expect(rows(section(page, "Recently finished")).filter({ hasText: GAME_DONE })).toHaveCount(1);
   });
 
-  test("a type tab shows that type's numbers, Up next top 5, radar and recently finished", async ({ page }) => {
+  test("a type tab shows that type's numbers, its whole Up next queue, radar and recently finished", async ({ page }) => {
     await page.goto("/?type=movie");
     await expect(page.getByRole("link", { name: /^Movies \(\d+\)$/ })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: /^All \(\d+\)$/ })).not.toHaveAttribute("aria-current", "page");
@@ -330,7 +341,8 @@ test.describe("a dashboard per type", () => {
 
     await expect(section(page, "Games")).toHaveCount(0);
     await expect(section(page, "TV")).toHaveCount(0);
-    await expect(rows(section(page, "Movies"))).toHaveCount(5);
+    // The whole queue, in a list that scrolls on its own.
+    await expect(rows(section(page, "Movies"))).toHaveCount(6);
 
     const radar = section(page, "Release radar");
     await expect(rows(radar)).toHaveCount(1);
@@ -360,5 +372,121 @@ test.describe("a dashboard per type", () => {
     await expect(page.getByRole("link", { name: /^All \(\d+\)$/ })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Nothing here yet.")).toHaveCount(0);
     await expect(section(page, "Your numbers")).toBeVisible();
+  });
+
+  test("a type tab shows the spotlight with stats, Up next, radar and Recommended", async ({ page }) => {
+    await page.goto("/?type=movie");
+    const spotlight = section(page, "In progress");
+    await expect(rows(spotlight)).toHaveCount(2);
+    const busy = rows(spotlight).filter({ hasText: BUSY });
+    await expect(busy).toContainText("Time to finish: 1 h 30 min");
+    await expect(busy.getByRole("link", { name: BUSY, exact: true })).toHaveAttribute("href", /^\/library\/item\/[0-9a-f-]{36}$/);
+    // Up next holds the type's queue, reorderable.
+    const upNext = section(page, "Up next");
+    await expect(upNext.getByRole("list", { name: "Movies up next", exact: true })).toBeVisible();
+    await expect(upNext.getByRole("button", { name: `Drag to reorder ${SECOND}` })).toBeVisible();
+    await expect(section(page, "Release radar")).toContainText(FUTURE_MOVIE);
+    // Nothing here has a genre yet.
+    await expect(section(page, "Recommended")).toContainText("Add a few things and we'll suggest more like them.");
+
+    // At phone width it stacks in that order, with no sideways scroll.
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("the spotlight shows Started today after Start", async ({ page }) => {
+    await page.goto("/?type=movie");
+    const movies = page.getByRole("list", { name: "Movies up next", exact: true });
+    await rows(movies).filter({ hasText: SECOND }).getByRole("button", { name: "Start" }).click();
+    await expect(movies).not.toContainText(SECOND);
+    await expect(rows(section(page, "In progress")).filter({ hasText: SECOND })).toContainText("Started today");
+  });
+
+  test("a spotlight card opens the panel as a dialog, and Esc goes back to Home", async ({ page }) => {
+    await page.goto("/");
+    const link = section(page, "In progress").getByRole("link", { name: BUSY, exact: true });
+    await hydrated(link);
+    await link.click();
+    const dialog = page.getByRole("dialog", { name: BUSY });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/\/library\/item\/[0-9a-f-]{36}$/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(`${APP}/`);
+    await expect(link).toBeFocused();
+  });
+
+  test("All shows the Show boxes and a Reorder link per queue", async ({ page }) => {
+    await page.goto("/");
+    for (const label of ["Movies", "TV", "Games", "Books", "Other"]) await expect(showBox(page, label)).toBeChecked();
+    for (const [label, type] of [
+      ["Movies", "movie"],
+      ["TV", "show"],
+      ["Games", "game"],
+      ["Books", "book"],
+    ]) {
+      const card = section(page, label);
+      await expect(rows(card)).not.toHaveCount(0);
+      await expect(rows(card).first().getByRole("button", { name: "Start" })).toBeVisible();
+      await expect(card.getByRole("link", { name: "Reorder" })).toHaveAttribute("href", `/?type=${type}`);
+    }
+    // At most the top 3 of a queue.
+    await expect(rows(section(page, "Movies"))).toHaveCount(3);
+  });
+
+  test("the Up next number on All leaves out hidden queues", async ({ page }) => {
+    await page.goto("/");
+    const before = await upNextNumber(page);
+    // The box's label carries the queue's count: "Movies (5)".
+    const label = await showBox(page, "Movies").evaluate((el) => el.closest("label")!.textContent!);
+    const movies = Number(label.match(/\((\d+)\)/)![1]);
+    expect(movies).toBeGreaterThan(0);
+    const number = (n: number) => new RegExp(`(^|\\D)${n}\\s*Up next`);
+    await showBox(page, "Movies").uncheck();
+    await expect(section(page, "Movies")).toHaveCount(0);
+    await expect(section(page, "Your numbers")).toContainText(number(before - movies));
+    // The type tab still counts its own queue.
+    await page.goto("/?type=movie");
+    await expect(section(page, "Your numbers")).toContainText(number(movies));
+    await page.goto("/");
+    await showBox(page, "Movies").check();
+    await expect(section(page, "Your numbers")).toContainText(number(before));
+  });
+
+  test("a recommendation added from Home returns to Home", async ({ page, account }) => {
+    const admin = adminClient();
+    const { data: item, error } = await admin
+      .from("items")
+      .insert({ provider: "tmdb", media_type: "movie", provider_id: String(randomInt(10_000_000, 99_999_999)), title: "Gloam Vestry", genres: ["Horror"] })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const { error: entryError } = await admin
+      .from("library_entries")
+      .insert({ user_id: account.userId, item_id: item.id, item_media_type: "movie" });
+    if (entryError) throw entryError;
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const recs = section(page, "Recommended");
+    const horror = recs.getByRole("region", { name: "Horror films you might like", exact: true });
+    await expect(horror).toBeVisible(SLOW);
+    // A row scrolls inside itself; the page never scrolls sideways.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    // Wicker Stair is the stub's discover result that it also has details for (Add imports it).
+    const title = "Wicker Stair";
+    const card = rows(horror).filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+    await card.getByRole("button", { name: "Add" }).click();
+    await expect(page).toHaveURL(`${APP}/`);
+    await expect(section(page, "Recommended")).toBeVisible();
+    // Now in the library, so it leaves the row.
+    await expect(horror).toBeVisible(SLOW);
+    await expect(card).toHaveCount(0);
+    const { data } = await admin
+      .from("library_entries")
+      .select("id, items!inner(title)")
+      .eq("user_id", account.userId)
+      .eq("items.title", title);
+    expect(data).toHaveLength(1);
   });
 });

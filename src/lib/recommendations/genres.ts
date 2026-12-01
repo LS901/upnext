@@ -1,4 +1,5 @@
 import type { EntryStatus } from "@/lib/library/status";
+import type { TabType } from "@/lib/library/type-filter";
 import type { QueueType } from "@/lib/library/up-next-order";
 
 /** The types a recommendation row can be for: every type with a provider (not Other). */
@@ -80,4 +81,48 @@ export function rowsFor(entries: readonly GenreEntry[], pins: readonly GenrePin[
     entries.filter((e) => !hide.has(e.mediaType)),
     pins.filter((p) => !hide.has(p.mediaType) && (p.mediaType !== "book" || bookGenres.has(p.genre))),
   );
+}
+
+/** Home shows at most this many rows on a type tab, and this many on All. */
+const DASHBOARD_ROWS_ON_TAB = 2;
+const DASHBOARD_ROWS_ON_ALL = 3;
+
+/**
+ * The rows for Home's Recommended column. On a type tab, that type's only (at
+ * most 2); on All, any type (at most 3); Other has no provider, so its tab has
+ * none. The order: pins (a book pin only while it is one of the user's book
+ * genres, as in rowsFor), then the genres of what the user has In progress,
+ * most common first (ties by genre name), then pickRows' order. No row twice.
+ */
+export function rowsForDashboard(entries: readonly GenreEntry[], pins: readonly GenrePin[], tab: TabType): GenreRow[] {
+  if (tab === "other") return [];
+  const max = tab === "all" ? DASHBOARD_ROWS_ON_ALL : DASHBOARD_ROWS_ON_TAB;
+  const mine = (type: QueueType) => tab === "all" || type === tab;
+  const kept = entries.filter((e) => mine(e.mediaType));
+  const bookGenres = new Set(knownGenres(entries, "book"));
+  const pinned = pins.filter((p) => mine(p.mediaType) && (p.mediaType !== "book" || bookGenres.has(p.genre)));
+
+  const counts = new Map<string, { row: GenreRow; n: number }>();
+  for (const e of kept) {
+    if (e.status !== "in_progress" || !isRecType(e.mediaType)) continue;
+    for (const genre of new Set(e.genres)) {
+      const key = `${e.mediaType}\u0000${genre}`;
+      const found = counts.get(key) ?? { row: { mediaType: e.mediaType, genre }, n: 0 };
+      found.n += 1;
+      counts.set(key, found);
+    }
+  }
+  const inProgress = [...counts.values()]
+    .sort((a, b) => b.n - a.n || (a.row.genre < b.row.genre ? -1 : a.row.genre > b.row.genre ? 1 : 0))
+    .map(({ row }) => row);
+
+  const rows: GenreRow[] = [];
+  const seen = new Set<string>();
+  for (const row of [...pinned, ...inProgress, ...pickRows(kept, [])]) {
+    const key = `${row.mediaType}\u0000${row.genre}`;
+    if (rows.length >= max || seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ mediaType: row.mediaType, genre: row.genre });
+  }
+  return rows;
 }

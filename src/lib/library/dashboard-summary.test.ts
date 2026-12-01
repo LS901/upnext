@@ -7,6 +7,7 @@ import {
   timeLeftLabel,
   untilLabel,
   upcoming,
+  withoutHidden,
   type RadarEntry,
 } from "./dashboard-summary";
 import { filterView } from "./type-filter";
@@ -100,6 +101,22 @@ const book = (id: string, version: "print" | "audio", extra: Partial<ItemRow>): 
   version,
   providerName: "hardcover",
   ...extra,
+});
+
+describe("withoutHidden", () => {
+  const view: LibraryView = {
+    upNext: { movie: [item("m1", "backlog", 30), item("m2", "backlog", 60)], show: [queuedSeason("s1", 40)], game: [], book: [], other: [] },
+    groups: [{ status: "in_progress", label: "In progress", rows: [item("p1", "in_progress", 90)] }],
+  };
+
+  test("on All, a hidden queue leaves the Up next number and its time; In progress stays", () => {
+    expect(summarise(withoutHidden(view, "all", ["movie"]))).toMatchObject({ backlog: 1, backlogMinutes: 40, inProgress: 1 });
+    expect(summarise(withoutHidden(view, "all", []))).toMatchObject({ backlog: 3, backlogMinutes: 130 });
+  });
+
+  test("a type tab counts its own queue, hidden or not", () => {
+    expect(summarise(withoutHidden(filterView(view, "movie"), "movie", ["movie"]))).toMatchObject({ backlog: 2, backlogMinutes: 90 });
+  });
 });
 
 describe("summarise with books", () => {
@@ -211,6 +228,7 @@ describe("untilLabel and formatDay", () => {
 describe("upcoming", () => {
   const r = (title: string, releaseDate: string, seasonNumber: number | null = null): RadarEntry => ({
     entryId: `${title}-${releaseDate}`,
+    itemId: title,
     title,
     mediaType: seasonNumber === null ? "movie" : "show",
     imageUrl: null,

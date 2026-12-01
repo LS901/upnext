@@ -6,7 +6,8 @@ import { Landing } from "./dashboard/landing";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-8 sm:px-6">
+    // Wide, so Home's dashboard fills the screen; the landing keeps its own narrower measure.
+    <main className="mx-auto flex w-full max-w-7xl min-w-0 flex-1 flex-col px-4 py-8 sm:px-6">
       {/* Reads the session, so it renders at request time. */}
       <Suspense>
         <HomeContent searchParams={searchParams} />

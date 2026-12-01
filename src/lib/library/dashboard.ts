@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MediaType } from "@/lib/providers/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import { summarise, upcoming, type DashboardStats, type RadarEntry } from "./dashboard-summary";
+import { summarise, upcoming, withoutHidden, type DashboardStats, type RadarEntry } from "./dashboard-summary";
 import { getMyLibrary, imageUrl, type LibraryView } from "./queries";
 import { filterView, type TabType } from "./type-filter";
 import type { QueueType } from "./up-next-order";
@@ -12,6 +12,8 @@ type Client = SupabaseClient<Database>;
 
 export type FinishedEntry = {
   entryId: string;
+  /** The item whose panel holds the entry (for a season, its show). */
+  itemId: string;
   title: string;
   mediaType: MediaType;
   bookVersion: "print" | "audio" | null;
@@ -21,7 +23,7 @@ export type FinishedEntry = {
 };
 
 export type Dashboard = {
-  /** The whole library: the tab counts come from it. `stats` is for the chosen type only. */
+  /** The whole library: the tab counts come from it. `stats` is for the chosen type only, and on All leaves out hidden queues' Up next. */
   library: LibraryView;
   stats: DashboardStats;
   radar: RadarEntry[];
@@ -30,23 +32,31 @@ export type Dashboard = {
 
 export const RECENTLY_FINISHED_LIMIT = 6;
 
-const ITEM_COLUMNS = "provider, media_type, title, image_ref, release_date";
-const SEASON_COLUMNS = `season_number, air_date, show:items(provider, title, image_ref)`;
+const ITEM_COLUMNS = "id, provider, media_type, title, image_ref, release_date";
+const SEASON_COLUMNS = `season_number, air_date, show:items(id, provider, title, image_ref)`;
 
 /**
  * The signed-in user's dashboard. Pass the user's own client: it can read other
  * users' public entries too, so every query is filtered to `userId` (INV-001).
- * `today` is a YYYY-MM-DD string.
+ * `today` is a YYYY-MM-DD string. On All, the queues in `hidden` (the Show
+ * boxes) are left out of the Up next number, as they are out of the cards.
  */
-export async function getDashboard(supabase: Client, userId: string, today: string, tab: TabType = "all"): Promise<Dashboard> {
+export async function getDashboard(
+  supabase: Client,
+  userId: string,
+  today: string,
+  tab: TabType = "all",
+  hidden: readonly QueueType[] = [],
+): Promise<Dashboard> {
   const type = tab === "all" ? undefined : tab;
   const [library, radar, recentlyFinished] = await Promise.all([
     getMyLibrary(supabase, userId),
     getRadar(supabase, userId, today, type),
     getRecentlyFinished(supabase, userId, type),
   ]);
-  return { library, stats: summarise(filterView(library, tab)), radar, recentlyFinished };
+  return { library, stats: summarise(withoutHidden(filterView(library, tab), tab, hidden)), radar, recentlyFinished };
 }
+
 
 /** Up next entries not out yet; with a `type`, only that type's (a season is TV). */
 export async function getRadar(supabase: Client, userId: string, today: string, type?: QueueType): Promise<RadarEntry[]> {
@@ -81,6 +91,7 @@ export async function getRadar(supabase: Client, userId: string, today: string, 
     if (!e.item?.release_date) continue;
     entries.push({
       entryId: e.id,
+      itemId: e.item.id,
       title: e.item.title,
       mediaType: e.item.media_type,
       bookVersion: e.book_version,
@@ -93,6 +104,7 @@ export async function getRadar(supabase: Client, userId: string, today: string, 
     if (!e.season?.air_date) continue;
     entries.push({
       entryId: e.id,
+      itemId: e.season.show.id,
       title: e.season.show.title,
       mediaType: "show",
       imageUrl: imageUrl(e.season.show.provider, e.season.show.image_ref),
@@ -128,6 +140,7 @@ export async function getRecentlyFinished(supabase: Client, userId: string, type
       return [
         {
           entryId: e.id,
+          itemId: e.item.id,
           title: e.item.title,
           mediaType: e.item.media_type,
           bookVersion: e.book_version,
@@ -141,6 +154,7 @@ export async function getRecentlyFinished(supabase: Client, userId: string, type
       return [
         {
           entryId: e.id,
+          itemId: e.season.show.id,
           title: e.season.show.title,
           mediaType: "show",
           bookVersion: null,
