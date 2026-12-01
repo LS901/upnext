@@ -1,6 +1,6 @@
 ---
 name: domain
-description: Domain reference for upnext, a backlog and tracker for movies, TV shows, games and books - library entries and statuses (Up next, in progress, finished, paused, dropped), season progress for TV, book versions (print and audiobook) and series progress, time to finish and time to beat, metadata from TMDB, IGDB and Hardcover, public profiles and lists, spoilers, and the invariants that must never be broken. Load it for domain questions, designs, tickets and reviews, and for any change that touches a user's library, visibility, metadata imports, secrets or personal data.
+description: Domain reference for upnext, a backlog and tracker for movies, TV shows, games, books and your own Other entries - library entries and statuses (Up next, in progress, finished, paused, dropped), season progress for TV, book versions (print and audiobook) and series progress, Other (your own entries), play counts, type tabs, time to finish and time to beat, metadata from TMDB, IGDB and Hardcover, genre recommendations and pins, public profiles, privacy and lists, notes, spoilers, and the invariants that must never be broken. Load it for domain questions, designs, tickets and reviews, and for any change that touches a user's library, visibility, metadata imports, secrets or personal data.
 ---
 
 # domain
@@ -18,9 +18,9 @@ from this table.
 | Topic | File |
 |---|---|
 | What a term means | `reference/glossary.md` |
-| Media types, statuses (per season for TV), up next, play counts and dates | `reference/library-and-status.md` |
-| Where item data comes from (TMDB, IGDB), time to finish/beat, review scores, refreshes, attribution | `reference/metadata.md` |
-| Public profiles and lists, what is visible to whom, spoilers | `reference/sharing-and-spoilers.md` |
+| Media types (including Other), statuses (per season for TV), up next, type tabs, play counts, progress exclusions and dates | `reference/library-and-status.md` |
+| Where item data comes from (TMDB, IGDB, Hardcover), genres and recommendations, time to finish/beat, review scores, refreshes, attribution | `reference/metadata.md` |
+| Public profiles, lists, notes, the privacy switch, what is visible to whom, spoilers | `reference/sharing-and-spoilers.md` |
 | What must never happen (anti-goals, review checks, test ideas) | `reference/invariants.md` |
 
 ## How to use it

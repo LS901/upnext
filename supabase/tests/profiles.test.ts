@@ -79,3 +79,21 @@ describe("profiles", () => {
     expect(Object.keys(data ?? {}).filter((k) => k.includes("email"))).toEqual([]);
   });
 });
+
+describe("username rule", () => {
+  let u: TestUser;
+  beforeAll(async () => {
+    u = await createTestUser("username-rule");
+  });
+  afterAll(async () => {
+    await deleteTestUsers([u].filter(Boolean));
+  });
+  test.each(["a@b.com", "ab", "a/b", "-abc", "Abc", "a".repeat(31)])("%s is refused", async (name) => {
+    const { error } = await u.client.from("profiles").update({ username: name }).eq("id", u.id);
+    expect(error).not.toBeNull();
+  });
+  test("a valid username is accepted", async () => {
+    const { error } = await u.client.from("profiles").update({ username: "valid-name-1" }).eq("id", u.id);
+    expect(error).toBeNull();
+  });
+});

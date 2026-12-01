@@ -26,9 +26,9 @@ CI (`.github/workflows/`) runs check, e2e, the domain check, gitleaks, `npm audi
 
 ## Where things live
 - `src/app/`: routes and route handlers; unit tests sit beside the code they cover (here and in `src/lib/`) as `*.test.ts(x)`
-- `src/lib/`: `providers/` (TMDB, IGDB and Hardcover clients: movies and TV, games, books), `catalogue/` (import and refresh), `library/`, `supabase/`, `auth/`, `format/`
+- `src/lib/`: `providers/` (TMDB, IGDB and Hardcover clients: movies and TV, games, books), `catalogue/` (import and refresh), `library/`, `recommendations/` (genre rows for search), `observability/` (the Sentry scrubber), `lists.ts`, `supabase/`, `auth/`, `format/`
 - `scripts/`: the `providers:check` and `refresh` scripts, and `check-knowledge.mjs` (the domain checker)
-- `.github/`: CI and CodeQL workflows, Dependabot config and its auto-merge workflow; `.gitleaks.toml` is the secret-scan config
+- `.github/`: CI and CodeQL workflows, the daily `refresh.yml` (off until its secrets exist), Dependabot config and its auto-merge workflow; `.gitleaks.toml` is the secret-scan config
 - `e2e/`: Playwright specs and the stub provider server (`stub-providers.ts`, port 3101)
 - `supabase/migrations/`: SQL migrations (source of truth for the schema)
 - `supabase/seed.sql`: invented seed data only, never real users
