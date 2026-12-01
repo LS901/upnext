@@ -489,4 +489,28 @@ test.describe("a dashboard per type", () => {
       .eq("items.title", title);
     expect(data).toHaveLength(1);
   });
+
+  test("Recommended says so when no row comes back", async ({ page, account }) => {
+    // The Games tab's only genre is the stub's "recs-down", whose IGDB request fails.
+    const admin = adminClient();
+    const { data: item, error } = await admin
+      .from("items")
+      .insert({ provider: "igdb", media_type: "game", provider_id: String(randomInt(10_000_000, 99_999_999)), title: "Gannet Sluice", genres: ["recs-down"] })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const { error: entryError } = await admin
+      .from("library_entries")
+      .insert({ user_id: account.userId, item_id: item.id, item_media_type: "game" });
+    if (entryError) throw entryError;
+
+    await page.goto("/?type=game");
+    const recs = section(page, "Recommended");
+    await expect(recs.getByText("Suggestions are unavailable right now.")).toBeVisible(SLOW);
+    await expect(recs.getByRole("heading", { name: /recs-down/ })).toHaveCount(0);
+    // Movies still have rows, and no such line.
+    await page.goto("/?type=movie");
+    await expect(section(page, "Recommended").getByRole("region", { name: "Horror films you might like", exact: true })).toBeVisible(SLOW);
+    await expect(page.getByText("Suggestions are unavailable right now.")).toBeHidden();
+  });
 });

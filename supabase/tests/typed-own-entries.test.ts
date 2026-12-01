@@ -169,6 +169,19 @@ describe("typed own entries", () => {
     expect(row.up_next_position).toBeGreaterThan(Math.max(...seasonPositions));
   });
 
+  test("retag to the same type keeps the queue place", async () => {
+    const first = await makeItem(owner, "game", "Invented Same Type First");
+    const firstEntry = await makeEntry(owner, first, "game");
+    const second = await makeItem(owner, "game", "Invented Same Type Second");
+    const secondEntry = await makeEntry(owner, second, "game");
+    expect(secondEntry.up_next_position!).toBeGreaterThan(firstEntry.up_next_position!);
+
+    const { error } = await owner.client.rpc("retag_manual_item", { p_item_id: first, p_media_type: "game" });
+    expect(error).toBeNull();
+    expect(await entryRow(firstEntry.id)).toMatchObject({ item_media_type: "game", up_next_position: firstEntry.up_next_position });
+    expect(await itemType(first)).toBe("game");
+  });
+
   test("retag to book sets print, retag away clears it", async () => {
     const id = await makeItem(owner, "other", "Invented Retag Book");
     const entry = await makeEntry(owner, id, "other");

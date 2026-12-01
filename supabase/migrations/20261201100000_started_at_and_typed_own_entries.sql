@@ -114,7 +114,8 @@ $$;
 
 -- Changes the type of one of the caller's own manual items, and of their entry for it.
 -- Status, play count, note and list places are untouched. queue_backlog_entry() only
--- fires on a status change, so the place in the new type's queue is set here.
+-- fires on a status change, so the place in the new type's queue is set here. A retag
+-- to the type the entry already has leaves the entry alone.
 -- security invoker: RLS still limits it to the caller's own rows (INV-001).
 create function public.retag_manual_item(p_item_id uuid, p_media_type public.media_type)
 returns void
@@ -158,7 +159,9 @@ begin
            else null
          end
    where e.item_id = p_item_id
-     and e.user_id = (select auth.uid());
+     and e.user_id = (select auth.uid())
+     -- The same type again changes nothing: an Up next entry keeps its place.
+     and e.item_media_type is distinct from p_media_type;
 end;
 $$;
 

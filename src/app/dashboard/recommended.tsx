@@ -27,6 +27,13 @@ export async function Recommended({ userId, tab, returnTo }: { userId: string; t
           <Row row={row} userId={userId} state={NO_SEARCH} returnTo={returnTo} compact />
         </Suspense>
       ))}
+      {/*
+        Shown only once it is the column's only element: every row has settled
+        (no skeleton left) and none rendered, because a provider failed or
+        everything suggested is already in the library. Each row keeps its own
+        boundary, so this waits on nothing.
+      */}
+      <p className="hidden text-muted-foreground only:block">Suggestions are unavailable right now.</p>
     </div>
   );
 }

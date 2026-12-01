@@ -27,11 +27,12 @@ const test = base.extend<object, { account: Account }>({
 });
 test.describe.configure({ mode: "default" });
 
-async function addOwn(page: Page, title: string, length?: string) {
+async function addOwn(page: Page, title: string, length?: string, type?: string) {
   await page.goto("/search");
   await page.locator("summary", { hasText: "Add your own" }).click();
   await page.getByLabel("Title", { exact: true }).fill(title);
   if (length !== undefined) await page.getByLabel("Length (optional)").fill(length);
+  if (type !== undefined) await page.getByRole("combobox", { name: "Type", exact: true }).selectOption({ label: type });
   await page.getByRole("button", { name: "Add your own" }).click();
   await expect(page).toHaveURL(/added=1/);
 }
@@ -50,6 +51,20 @@ test("add your own from search: it queues in Other with its length", async ({ pa
   const dialog = await openTile(page, "Invented Channel Let's Play");
   await expect(dialog.locator("header").getByText("Other", { exact: true })).toBeVisible();
   await expect(dialog).toContainText("24 episodes");
+});
+
+test("add your own TV from search: its tile is under the TV tab", async ({ page }) => {
+  // Unique, because the database keeps the rows of earlier runs.
+  const title = `Invented Own Serial ${randomBytes(4).toString("hex")}`;
+  await addOwn(page, title, "10 episodes", "TV");
+
+  await page.goto("/library?type=show");
+  await expect(tile(page, title)).toBeVisible();
+  const dialog = await openTile(page, title);
+  await expect(dialog.locator("header").getByText("TV", { exact: true })).toBeVisible();
+  await closeDialog(page);
+  await page.goto("/library?type=other");
+  await expect(tile(page, title)).toHaveCount(0);
 });
 
 test("a title with markup renders as text, and no length reads just Other", async ({ page }) => {

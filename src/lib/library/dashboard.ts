@@ -57,10 +57,10 @@ export async function getDashboard(
   return { library, stats: summarise(withoutHidden(filterView(library, tab), tab, hidden)), radar, recentlyFinished };
 }
 
-
 /** Up next entries not out yet; with a `type`, only that type's (a season is TV). */
 export async function getRadar(supabase: Client, userId: string, today: string, type?: QueueType): Promise<RadarEntry[]> {
   const [itemEntries, seasonEntries] = await Promise.all([
+    // On TV only seasons reach the radar: an own TV entry is a manual item, which has no release date.
     type === "show"
       ? []
       : fetchAll((from, to) => {
@@ -123,8 +123,9 @@ export async function getRecentlyFinished(supabase: Client, userId: string, type
     .eq("user_id", userId)
     .eq("status", "finished")
     .not("finished_at", "is", null);
+  // TV is the seasons plus own TV entries, the TV queue's rule (up-next.ts).
   const { data, error } = await (type === "show"
-    ? query.not("season_id", "is", null)
+    ? query.or("season_id.not.is.null,item_media_type.eq.show")
     : type
       ? query.eq("item_media_type", type)
       : query
