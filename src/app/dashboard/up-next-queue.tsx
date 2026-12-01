@@ -47,7 +47,7 @@ export function Queue({ type, rows }: { type: QueueType; rows: UpNextRow[] }) {
 export function QueuedRow({ row, order }: { row: UpNextRow; order: string[] }) {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
-      <QueuedSummary row={row} href={`/library/item/${queuedRef(row).itemId}`} />
+      <QueuedSummary row={row} href={`/library/item/${queuedRef(row).itemId}`} posterSize="sm" />
       <div className="flex w-full flex-wrap items-center gap-2">
         <form action={setStatus}>
           <input type="hidden" name="entryId" value={row.entryId} />

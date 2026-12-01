@@ -61,14 +61,23 @@ export function itemMeta(item: ItemRow): string {
  * A queued row's poster, title and details; the page adds what goes under them.
  * With `href`, the title links there (Home: the entry's panel).
  */
-export function QueuedSummary({ row, href }: { row: UpNextRow; href?: string }) {
+export function QueuedSummary({
+  row,
+  href,
+  posterSize = "md",
+}: {
+  row: UpNextRow;
+  href?: string;
+  /** Home's narrow Up next column uses the small poster, so the title sits beside it. */
+  posterSize?: "sm" | "md";
+}) {
   const season = row.kind === "season";
   const meta = season
     ? [...seasonFacts(row), formatScore(row.score, row.scoreCount)]
     : [itemMeta(row)];
   return (
     <>
-      <Poster url={row.imageUrl} title={queuedTitle(row)} size="md" mediaType={season ? "show" : row.mediaType} />
+      <Poster url={row.imageUrl} title={queuedTitle(row)} size={posterSize} mediaType={season ? "show" : row.mediaType} />
       <div className="min-w-0 flex-1 basis-32">
         <h4 className="font-medium break-words">
           {href ? (

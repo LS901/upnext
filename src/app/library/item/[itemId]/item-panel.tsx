@@ -85,17 +85,19 @@ export async function ItemPanelView({
         </div>
       </header>
 
+      {/* The label already says "Started", so it stands as its own line, not a term and value. */}
+      {started.length > 0 && (
+        <div className="text-sm">
+          {started.map((e) => (
+            <p key={e.entryId}>
+              {e.label && started.length > 1 ? `${e.label}: ` : ""}
+              {startedLabel(e.startedAt!, today, e.status)}
+            </p>
+          ))}
+        </div>
+      )}
+
       <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        {started.length > 0 && (
-          <Stat term="Started">
-            {started.map((e) => (
-              <span key={e.entryId} className="block">
-                {e.label && started.length > 1 ? `${e.label}: ` : ""}
-                {startedLabel(e.startedAt!, today, e.status)}
-              </span>
-            ))}
-          </Stat>
-        )}
         {panel.progress && (
           <Stat term="Progress">
             <Progress

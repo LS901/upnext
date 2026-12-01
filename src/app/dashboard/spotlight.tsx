@@ -62,8 +62,8 @@ function SpotlightCard({ panel, today }: { panel: ItemPanel; today: string }) {
           </Link>
         </h3>
         <p className="text-sm text-muted-foreground">{[TYPE_LABELS[panel.mediaType], ...labels].join(" · ")}</p>
+        {started && <p className="text-sm">{startedLabel(started, today, "in_progress")}</p>}
         <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          {started && <Stat term="Started">{startedLabel(started, today, "in_progress")}</Stat>}
           {panel.progress && (
             <Stat term="Progress">
               <Progress
