@@ -49,7 +49,7 @@ export function UpNext({
   );
 }
 
-function Queue({ type, rows, controls }: { type: QueueType; rows: UpNextRow[]; controls: Owner }) {
+export function Queue({ type, rows, controls }: { type: QueueType; rows: UpNextRow[]; controls: Owner }) {
   const id = `queue-${type}`;
   const label = QUEUE_LABELS[type];
   const order = rows.map((r) => r.entryId);
@@ -76,7 +76,7 @@ function Queue({ type, rows, controls }: { type: QueueType; rows: UpNextRow[]; c
   );
 }
 
-function QueuedRow({ row, order, controls }: { row: UpNextRow; order: string[]; controls: Owner }) {
+export function QueuedRow({ row, order, controls }: { row: UpNextRow; order: string[]; controls: Owner }) {
   const entry = queuedRef(row);
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
@@ -111,7 +111,7 @@ function QueuedRow({ row, order, controls }: { row: UpNextRow; order: string[]; 
  * moving again. Disabled when the move would do nothing; it then targets the
  * entry itself, which moves nothing, in case it's sent before hydration.
  */
-function MoveButton(props: {
+export function MoveButton(props: {
   entryId: string;
   order: string[];
   direction: Direction;

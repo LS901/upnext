@@ -205,6 +205,11 @@ test("print and audiobook are one tile, and a started book sits under its series
   await expect(dialog).toContainText("Hardcover rating 4.0/5 (56)");
   await expect(entry(dialog, "Print")).toContainText("Up next");
   await expect(entry(dialog, "Audiobook")).toContainText("Up next");
+  // Narrator on the audiobook's own section only (the row line it replaces: "Audiobook · 8 h 20 min · Narrated by Invented Voice").
+  await expect(entry(dialog, "Audiobook")).toContainText("Narrated by Invented Voice");
+  await expect(entry(dialog, "Print")).not.toContainText("Narrated by");
+  // The lengths sit in the header stats: pages for print, hours for audio.
+  await expect(dialog.locator("dd", { hasText: "288 pages" })).toContainText("8 h 20 min");
 
   // Start the print book: the panel shows it under its series.
   await entry(dialog, "Print").getByRole("button", { name: "Start", exact: true }).click();
@@ -218,12 +223,19 @@ test("print and audiobook are one tile, and a started book sits under its series
   await expect(dialog).toContainText("1 of 4 read");
   await closeDialog(page);
   await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal, Print and audiobook, In progress");
+  // Nothing joins Movies: the book is under Books only.
+  await page.goto("/library?type=movie");
+  await expect(tile(page, "Glasswing Signal")).toHaveCount(0);
+  await page.goto("/library?type=book");
+  await expect(tile(page, "Glasswing Signal")).toHaveCount(1);
+  await page.goto("/library");
 
   // Progress: leave the book out of the count (the series' total drops by one,
   // and with it the book's read), then put it back. A repeat save changes nothing.
   const inDialog = await openTile(page, "Glasswing Signal");
   await inDialog.locator("summary", { hasText: /^Progress$/ }).click();
   const box = inDialog.getByRole("checkbox", { name: /Count this book.*#2 Glasswing Signal/ });
+  // The series position shows in the Progress list's label ("#2 Glasswing Signal").
   await expect(box).toBeChecked();
   await box.uncheck();
   await inDialog.getByRole("button", { name: "Save", exact: true }).click();

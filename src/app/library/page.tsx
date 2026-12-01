@@ -49,7 +49,7 @@ async function Library({ searchParams }: Pick<PageProps<"/library">, "searchPara
       </Suspense>
       {tabs}
       {tiles.length ? (
-        <ul aria-label="Library" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+        <ul aria-label="Library" className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-4 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]">
           {tiles.map((tile) => (
             <li key={tile.itemId} className="min-w-0">
               <PosterTile tile={tile} href={`/library/item/${tile.itemId}`} />

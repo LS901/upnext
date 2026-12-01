@@ -129,6 +129,10 @@ test("A makes a public list with two entries and writes a note", async ({ page, 
   await finished.locator("summary", { hasText: "Note" }).click();
   await finished.getByLabel(`Note for ${FINISHED}`).fill(NOTE);
   await finished.getByRole("button", { name: "Save note" }).click();
+  // Wait for the save to land before reloading.
+  await expect
+    .poll(async () => (await adminClient().from("entry_notes").select("body").eq("user_id", a.userId)).data?.map((r) => r.body))
+    .toEqual([NOTE]);
   await page.reload();
   // The reload shows the panel as a full page.
   await page.locator("summary", { hasText: "Note" }).click();

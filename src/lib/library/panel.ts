@@ -15,6 +15,8 @@ export type PanelEntry = {
   label: string | null;
   /** A book's version; null for everything else. */
   version: "print" | "audio" | null;
+  /** An audiobook's narrators ("A, B"), when known. */
+  narrators: string | null;
   /** The play-again label rows use ("Watched again", ...). */
   again: string;
 };
@@ -99,6 +101,7 @@ function itemEntries(itemId: string, rows: ItemRow[], series: SeriesRow | null):
       startedAt: r.startedAt,
       label: label(r),
       version: r.version,
+      narrators: r.narrators,
       again: playAgainLabel(r.mediaType, r.version),
     })),
     progress:
@@ -138,6 +141,7 @@ function showEntries(showId: string, shows: ShowRow[], queued: QueuedSeasonRow[]
       startedAt: s.startedAt,
       label: seasonName(s.number),
       version: null,
+      narrators: null,
       again: playAgainLabel("show", null),
     })),
     progress: show && total > 0 ? { done: finished, total, label: `${finished} of ${total} seasons finished` } : null,

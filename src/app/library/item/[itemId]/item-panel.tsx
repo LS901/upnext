@@ -149,6 +149,7 @@ export async function ItemPanelView({
             <div className="flex flex-wrap items-center gap-2">
               <StatusChip status={entry.status} />
             </div>
+            {entry.narrators && <p className={muted}>Narrated by {entry.narrators}</p>}
             {removing === entry.entryId ? (
               <RemoveConfirm
                 entryId={entry.entryId}

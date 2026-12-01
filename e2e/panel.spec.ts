@@ -344,6 +344,10 @@ test("note and list work from the panel", async ({ page, account }) => {
   await page.getByText("Note", { exact: true }).click();
   await page.getByLabel(`Note for ${title}`).fill("Watch with the good speakers.");
   await page.getByRole("button", { name: "Save note" }).click();
+  // Wait for the save to land before reloading.
+  await expect
+    .poll(async () => (await admin.from("entry_notes").select("body").eq("user_id", account.userId)).data?.map((r) => r.body))
+    .toEqual(["Watch with the good speakers."]);
   await page.reload();
   await page.getByText("Note", { exact: true }).click();
   await expect(page.getByLabel(`Note for ${title}`)).toHaveValue("Watch with the good speakers.");

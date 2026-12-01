@@ -72,6 +72,17 @@ describe("itemPanel", () => {
     expect(panel.length).toBe("320 pages · 11 h 20 min");
   });
 
+  test("an audiobook entry carries its narrators; print and seasons carry none", () => {
+    const print = item("b1", { mediaType: "book", version: "print", entryId: "p" });
+    const audio = item("b1", { mediaType: "book", version: "audio", entryId: "a", narrators: "Invented Voice, Second Voice" });
+    const panel = itemPanel(withGroups([], { book: [print, audio] }), "b1")!;
+    expect(panel.entries.map((e) => [e.version, e.narrators])).toEqual([
+      ["print", null],
+      ["audio", "Invented Voice, Second Voice"],
+    ]);
+    expect(itemPanel(withGroups([], { show: [queuedSeason("Mist", 1)] }), "Mist")!.entries[0].narrators).toBeNull();
+  });
+
   test("a single version is labelled only when audio", () => {
     const audio = item("b1", { mediaType: "book", version: "audio", minutes: 60 });
     expect(itemPanel(withGroups([], { book: [audio] }), "b1")!.entries[0].label).toBe("Audiobook");

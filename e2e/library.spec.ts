@@ -311,9 +311,9 @@ test("a very long title wraps and never scrolls the page sideways at 390px", asy
   await expect(tile(page, title)).toBeVisible();
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(390);
-  // About three columns at 390px: more than one tile on the first row.
+  // Three columns on a phone: exactly three tiles on the first row, even with this title in it.
   const tops = await grid(page).getByRole("listitem").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
-  expect(tops.filter((top) => top === tops[0]).length).toBeGreaterThanOrEqual(2);
+  expect(tops.filter((top) => top === tops[0]).length).toBe(3);
 });
 
 test("type tabs show one type, fall back to All, and an empty type says so", async ({ page, account }) => {

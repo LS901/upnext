@@ -25,8 +25,8 @@ export function PosterTile({ tile, href }: { tile: LibraryTile; href: string }) 
         <Poster url={tile.imageUrl} title={tile.title} size="fluid" mediaType={tile.mediaType} />
       </span>
       <span className="flex min-w-0 flex-col items-start gap-1">
-        <span className="line-clamp-2 text-sm leading-snug font-medium break-words">{tile.title}</span>
-        {tile.caption && <span className="text-xs text-muted-foreground">{tile.caption}</span>}
+        <span className="line-clamp-2 text-sm leading-snug font-medium [overflow-wrap:anywhere]">{tile.title}</span>
+        {tile.caption && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{tile.caption}</span>}
         {tile.inProgress ? <Badge>{status}</Badge> : <StatusChip status={tile.status} />}
       </span>
     </Link>
