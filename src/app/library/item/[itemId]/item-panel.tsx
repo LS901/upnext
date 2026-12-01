@@ -1,0 +1,217 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Poster } from "@/components/poster";
+import { StatusChip } from "@/components/status-chip";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { playCountLine } from "@/lib/format/plays";
+import { formatScore } from "@/lib/format/score";
+import { startedLabel } from "@/lib/format/started";
+import { TYPE_LABELS } from "@/lib/format/type-labels";
+import { getMyNotes } from "@/lib/library/notes";
+import { itemPanel, type PanelEntry } from "@/lib/library/panel";
+import { getMyLibrary } from "@/lib/library/queries";
+import { getListMemberships, getMyLists } from "@/lib/lists";
+import { createClient } from "@/lib/supabase/server";
+import { playAgain, setBookExclusions, setSeasonExclusions } from "../../actions";
+import { CountControl, EntryExtras, RemoveConfirm, RetagForm, StatusActions } from "../../entry-forms";
+import { muted } from "../../rows";
+import { SubmitButton } from "../../submit-button";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Everything about one tracked item, for the signed-in user only (INV-001,
+ * INV-002). Reads the session, so render it inside <Suspense>. `titleAs` lets a
+ * dialog take the title as its own heading; `remove` is an entry id when the
+ * Remove confirmation is open. No synopsis anywhere (INV-004).
+ */
+export async function ItemPanelView({
+  itemId,
+  remove,
+  titleAs: Title = "h1",
+  titleId,
+}: {
+  itemId: string;
+  remove: string | null;
+  titleAs?: "h1" | "h2";
+  titleId?: string;
+}) {
+  if (!UUID.test(itemId)) notFound();
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const supabase = await createClient();
+  const [library, notes, lists] = await Promise.all([
+    getMyLibrary(supabase, user.id),
+    getMyNotes(supabase, user.id),
+    getMyLists(supabase, user.id),
+  ]);
+  const panel = itemPanel(library, itemId);
+  if (!panel) notFound();
+  const memberships = await getListMemberships(
+    supabase,
+    lists.map((l) => l.id),
+  );
+  // The catalogue show's TMDB id, for the season picker (the panel data does not carry it).
+  let tmdbId: string | null = null;
+  if (panel.mediaType === "show" && !panel.manual) {
+    const { data } = await supabase.from("items").select("provider_id").eq("id", itemId).maybeSingle();
+    tmdbId = data?.provider_id ?? null;
+  }
+  // After the session reads, so this is request time.
+  const today = new Date().toISOString().slice(0, 10);
+  const removing = panel.entries.find((e) => e.entryId === remove)?.entryId ?? null;
+  const here = `/library/item/${panel.itemId}`;
+  const score = formatScore(panel.score, panel.scoreCount, panel.providerName);
+  const started = panel.entries.filter((e) => e.startedAt);
+
+  return (
+    <article className="flex min-w-0 flex-col gap-6">
+      <header className="flex min-w-0 items-start gap-4">
+        <Poster url={panel.imageUrl} title={panel.title} size="lg" mediaType={panel.mediaType} />
+        <div className="flex min-w-0 flex-col gap-2">
+          <Title id={titleId} className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+            {panel.title}
+          </Title>
+          <p className={muted}>{TYPE_LABELS[panel.mediaType]}</p>
+        </div>
+      </header>
+
+      <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {started.length > 0 && (
+          <Stat term="Started">
+            {started.map((e) => (
+              <span key={e.entryId} className="block">
+                {e.label && started.length > 1 ? `${e.label}: ` : ""}
+                {startedLabel(e.startedAt!, today)}
+              </span>
+            ))}
+          </Stat>
+        )}
+        {panel.progress && (
+          <Stat term="Progress">
+            <Progress
+              value={Math.round((panel.progress.done / panel.progress.total) * 100)}
+              aria-label={panel.progress.label}
+              className="mb-1 max-w-48"
+            />
+            {panel.progress.label}
+          </Stat>
+        )}
+        {panel.length && <Stat term="Length">{panel.length}</Stat>}
+        {panel.entries.some((e) => e.playCount >= 1) && (
+          <Stat term="Played">
+            {panel.entries.map((e) => {
+              const line = playCountLine(panel.mediaType, versionOf(panel.mediaType, e), e.playCount);
+              return line ? (
+                <span key={e.entryId} className="block">
+                  {e.label ? `${e.label}: ` : ""}
+                  {line}
+                </span>
+              ) : null;
+            })}
+          </Stat>
+        )}
+        {score && <Stat term="Score">{score}</Stat>}
+        {panel.genres.length > 0 && (
+          <Stat term="Genres">
+            <span className="flex flex-wrap gap-1.5">
+              {panel.genres.map((g) => (
+                <Badge key={g} variant="secondary">
+                  {g}
+                </Badge>
+              ))}
+            </span>
+          </Stat>
+        )}
+      </dl>
+
+      {panel.entries.map((entry) => {
+        const labelId = `entry-${entry.entryId}`;
+        return (
+          <section
+            key={entry.entryId}
+            aria-labelledby={entry.label ? labelId : undefined}
+            aria-label={entry.label ? undefined : "Your entry"}
+            className="flex min-w-0 flex-col gap-3 rounded-xl border border-border p-4"
+          >
+            {entry.label && (
+              <h2 id={labelId} className="text-lg font-semibold">
+                {entry.label}
+              </h2>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusChip status={entry.status} />
+            </div>
+            {removing === entry.entryId ? (
+              <RemoveConfirm entryId={entry.entryId} title={panel.title} mediaType={panel.mediaType} cancelHref={here} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusActions entryId={entry.entryId} status={entry.status} />
+                {entry.status === "finished" && (
+                  <form action={playAgain}>
+                    <input type="hidden" name="entryId" value={entry.entryId} />
+                    <input type="hidden" name="expected" value={entry.playCount} />
+                    <SubmitButton>{entry.again}</SubmitButton>
+                  </form>
+                )}
+                <Link href={`${here}?remove=${entry.entryId}`} className={buttonVariants({ variant: "secondary" })}>
+                  Remove
+                </Link>
+              </div>
+            )}
+            <EntryExtras
+              entry={{
+                entryId: entry.entryId,
+                status: entry.status,
+                playCount: entry.playCount,
+                again: entry.again,
+                name: entry.label ? `${panel.title} · ${entry.label}` : panel.title,
+              }}
+              note={notes.get(entry.entryId) ?? ""}
+              lists={lists}
+              on={memberships.get(entry.entryId) ?? []}
+            />
+          </section>
+        );
+      })}
+
+      {panel.mediaType === "show" && tmdbId && (
+        <div>
+          <Link href={`/search/show/${tmdbId}`} className={buttonVariants({ variant: "secondary" })}>
+            Add seasons
+          </Link>
+        </div>
+      )}
+
+      {panel.counting && panel.counting.items.length > 0 && (
+        <CountControl
+          action={panel.counting.kind === "season" ? setSeasonExclusions : setBookExclusions}
+          hidden={{ name: panel.counting.kind === "season" ? "showId" : "seriesId", value: panel.counting.ownerId }}
+          noun={panel.counting.kind}
+          items={panel.counting.items}
+        />
+      )}
+
+      {panel.manual && <RetagForm itemId={panel.itemId} mediaType={panel.mediaType} />}
+    </article>
+  );
+}
+
+function versionOf(mediaType: string, entry: PanelEntry): "print" | "audio" | null {
+  if (entry.label === "Audiobook") return "audio";
+  return mediaType === "book" ? "print" : null;
+}
+
+function Stat({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{term}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </>
+  );
+}

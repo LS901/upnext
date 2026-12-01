@@ -9,7 +9,7 @@ import { dragName } from "./drag-name";
 import { StatusChip } from "@/components/status-chip";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { NOTE_MAX, getMyNotes } from "@/lib/library/notes";
+import { getMyNotes } from "@/lib/library/notes";
 import { getMyLibrary, type LibraryView, type UpNextRow } from "@/lib/library/queries";
 import type { EntryStatus } from "@/lib/library/status";
 import { filterView, parseTabType, tabCounts, type TabType } from "@/lib/library/type-filter";
@@ -24,11 +24,11 @@ import {
 } from "@/lib/library/up-next-order";
 import { getListMemberships, getMyLists, type ListSummary } from "@/lib/lists";
 import { createClient } from "@/lib/supabase/server";
-import { addToList } from "../lists/actions";
-import { placeUpNext, playAgain, removeEntry, saveNote, setBookExclusions, setSeasonExclusions, setStatus } from "./actions";
+import { placeUpNext, playAgain, removeEntry, setBookExclusions, setSeasonExclusions, setStatus } from "./actions";
 import { QueueVisibility } from "./queue-visibility";
 import { Group, muted, QueuedSummary, queuedRef, type EntryRef, type RowControls } from "./rows";
 import { SortableQueue } from "./sortable-queue";
+import { CountControl, EntryExtras } from "./entry-forms";
 import { StatusSelect } from "./status-select";
 import { SubmitButton } from "./submit-button";
 
@@ -207,48 +207,6 @@ function MoveButton(props: {
   );
 }
 
-// "Progress": which seasons or books count toward the row's progress. Native
-// controls only, so it works without JavaScript; Save sets the exclusions to
-// exactly the unticked ones (a repeat changes nothing). Each box's label names
-// its own item, so a screen reader hears which one it is.
-function CountControl({
-  action,
-  hidden,
-  noun,
-  items,
-}: {
-  action: (formData: FormData) => Promise<void>;
-  hidden: { name: string; value: string };
-  noun: "season" | "book";
-  items: { id: string; label: string; counted: boolean }[];
-}) {
-  return (
-    <details className="mt-2 sm:pl-24">
-      <summary className="w-fit cursor-pointer rounded text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        Progress
-      </summary>
-      <form action={action} className="mt-2 flex flex-col gap-2">
-        <input type="hidden" name={hidden.name} value={hidden.value} />
-        <ul className="flex flex-col gap-1">
-          {items.map((item) => (
-            <li key={item.id}>
-              <label className="flex items-start gap-2 text-sm break-words">
-                <input type="checkbox" name="counted" value={item.id} defaultChecked={item.counted} className="mt-1" />
-                <span>
-                  <span className="sr-only">Count this {noun}: </span>
-                  {item.label}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <div>
-          <SubmitButton>Save</SubmitButton>
-        </div>
-      </form>
-    </details>
-  );
-}
 
 // The play-again button shows only on a Finished row. It names the count this
 // page showed, so a repeated click counts once.
@@ -329,60 +287,3 @@ function ownerControls({
   };
 }
 
-// Under each entry: the lists it's on, the Add to list select and its private
-// note. Native controls only, so all of it works without JavaScript.
-function EntryExtras({ entry, note, lists, on }: { entry: EntryRef; note: string; lists: ListSummary[]; on: string[] }) {
-  const onNames = lists.filter((l) => on.includes(l.id)).map((l) => l.name);
-  const offered = lists.filter((l) => !on.includes(l.id));
-  const noteId = `note-${entry.entryId}`;
-  const listId = `add-${entry.entryId}`;
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      {onNames.length > 0 && <p className={muted}>On {onNames.join(", ")}</p>}
-      {offered.length > 0 && (
-        <form action={addToList} className="flex min-w-0 flex-wrap items-center gap-2">
-          <input type="hidden" name="entryId" value={entry.entryId} />
-          <label htmlFor={listId} className="sr-only">
-            Add {entry.name} to a list
-          </label>
-          <select
-            id={listId}
-            name="listId"
-            required
-            className="h-11 w-full min-w-0 rounded-md border border-input bg-secondary px-3 text-sm text-foreground sm:w-64 lg:h-10"
-          >
-            {offered.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-          <SubmitButton>Add to list</SubmitButton>
-        </form>
-      )}
-      <details>
-        <summary className="w-fit cursor-pointer rounded text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          Note
-        </summary>
-        <form action={saveNote} className="mt-2 flex flex-col gap-2">
-          <input type="hidden" name="entryId" value={entry.entryId} />
-          <label htmlFor={noteId} className="sr-only">
-            Note for {entry.name}
-          </label>
-          <textarea
-            id={noteId}
-            name="body"
-            rows={3}
-            maxLength={NOTE_MAX}
-            defaultValue={note}
-            className="w-full min-w-0 rounded-md border border-input bg-secondary px-3 py-2 text-sm text-foreground"
-          />
-          <p className="text-xs text-muted-foreground">Only you can see your notes. Save it empty to delete it.</p>
-          <div>
-            <SubmitButton>Save note</SubmitButton>
-          </div>
-        </form>
-      </details>
-    </div>
-  );
-}
