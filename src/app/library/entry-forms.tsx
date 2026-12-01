@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
@@ -163,17 +164,40 @@ export function RetagForm({ itemId, mediaType }: { itemId: string; mediaType: (t
   );
 }
 
+/**
+ * A link from the panel to the panel itself (the Remove step and its Cancel).
+ * In the dialog it replaces the history entry, so Esc (which goes back) still
+ * closes the dialog, and it isn't prefetched: a prefetched link changed the URL
+ * but kept the old panel. On the full page it's a plain link that loads the
+ * page, because a client-side navigation from any page to a panel URL opens the
+ * dialog (the `@modal` interception), even from the panel's own page.
+ */
+export function PanelLink({ href, inDialog, children }: { href: string; inDialog: boolean; children: ReactNode }) {
+  const className = buttonVariants({ variant: "secondary" });
+  return inDialog ? (
+    <Link replace prefetch={false} href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  );
+}
+
 /** Asks before removing; Cancel is a link back to the panel. */
 export function RemoveConfirm({
   entryId,
   title,
   mediaType,
   cancelHref,
+  inDialog,
 }: {
   entryId: string;
   title: string;
   mediaType: string;
   cancelHref: string;
+  inDialog: boolean;
 }) {
   return (
     <div className="flex flex-col gap-3" role="group" aria-label="Confirm remove">
@@ -184,9 +208,9 @@ export function RemoveConfirm({
           <input type="hidden" name="returnTo" value={`/library?type=${mediaType}`} />
           <SubmitButton variant="default">Remove</SubmitButton>
         </form>
-        <Link href={cancelHref} className={buttonVariants({ variant: "secondary" })}>
+        <PanelLink href={cancelHref} inDialog={inDialog}>
           Cancel
-        </Link>
+        </PanelLink>
       </div>
     </div>
   );

@@ -154,6 +154,96 @@ test.describe("without hydration", () => {
   });
 });
 
+// With JavaScript, a link from My library opens the panel in a dialog over the
+// page (an intercepting route); the URL is still the panel's own.
+test.describe("as a dialog", () => {
+  /** My library, once hydrated (the queue's drag handle is a disabled button until then), so a link click is intercepted. */
+  async function openLibrary(page: Page, title: string) {
+    await page.goto("/library");
+    await expect(page.getByRole("button", { name: `Drag to reorder ${title}` })).toBeEnabled();
+  }
+  const tile = (page: Page, title: string) => page.getByRole("link", { name: `Details for ${title}` });
+
+  test("a tile opens the panel as a dialog, Esc closes it and focus returns", async ({ page, account }) => {
+    const title = unique("Lumen Weir");
+    const { itemId } = await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    await tile(page, title).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(`/library/item/${itemId}`);
+    await expect(dialog.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    // Opening and cancelling the remove step stays in the dialog and adds no history, so Esc still closes it.
+    await dialog.getByRole("link", { name: "Remove", exact: true }).click();
+    await dialog.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(`/library/item/${itemId}`);
+    await expect(dialog.getByRole("link", { name: "Remove", exact: true })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL("/library");
+    await expect(tile(page, title)).toBeFocused();
+  });
+
+  test("reloading the panel URL shows the full page", async ({ page, account }) => {
+    const title = unique("Brine Atlas");
+    const { itemId } = await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    await tile(page, title).click();
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(`/library/item/${itemId}`);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("remove from the dialog closes it and the tile is gone", async ({ page, account }) => {
+    const title = unique("Gannet Psalm");
+    await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    await tile(page, title).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await dialog.getByRole("link", { name: "Remove", exact: true }).click();
+    await expect(dialog.getByText(`Remove ${title} from your library?`, { exact: false })).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+
+    await expect(page).toHaveURL("/library?type=movie");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: "My library" })).toBeVisible();
+    await expect(tile(page, title)).toHaveCount(0);
+    // In the page, that is: Next keeps the closed dialog in the DOM, hidden, for Back.
+    await expect(page.getByRole("main").getByText(title)).toHaveCount(0);
+  });
+
+  test("status change inside the dialog updates it in place", async ({ page, account }) => {
+    const title = unique("Kestrel Hollow");
+    const { itemId } = await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    await tile(page, title).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await dialog.getByRole("button", { name: "Start", exact: true }).click();
+
+    await expect(dialog.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await expect(dialog.getByText("Started today")).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(`/library/item/${itemId}`);
+  });
+
+  test("the full page's remove step stays a full page", async ({ page, account }) => {
+    const title = unique("Plover Ledger");
+    const { itemId } = await seedMovie(account.userId, title);
+    await page.goto(`/library/item/${itemId}`);
+    // Hydrated: React has attached itself to the page's elements.
+    await page.waitForFunction(() => Object.keys(document.querySelector("main")!).some((k) => k.startsWith("__react")));
+    await page.getByRole("link", { name: "Remove", exact: true }).click();
+
+    await expect(page.getByText(`Remove ${title} from your library?`, { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 test("a show's panel lists each season with its own actions", async ({ page, account }) => {
   const admin = adminClient();
   const title = unique("Harbour Lanterns");

@@ -7,11 +7,11 @@ import { ArrowDown, ArrowUp, ArrowUpToLine, type LucideIcon } from "lucide-react
 import { TypeTabs } from "@/components/type-tabs";
 import { dragName } from "./drag-name";
 import { StatusChip } from "@/components/status-chip";
+import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMyNotes } from "@/lib/library/notes";
 import { getMyLibrary, type LibraryView, type UpNextRow } from "@/lib/library/queries";
-import type { EntryStatus } from "@/lib/library/status";
 import { filterView, parseTabType, tabCounts, type TabType } from "@/lib/library/type-filter";
 import {
   HIDDEN_COOKIE,
@@ -155,10 +155,12 @@ function Queue({ type, rows, controls }: { type: QueueType; rows: UpNextRow[]; c
 }
 
 function QueuedRow({ row, order, controls }: { row: UpNextRow; order: string[]; controls: Owner }) {
+  const entry = queuedRef(row);
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
       <QueuedSummary row={row} />
       <div className="flex w-full flex-wrap items-center gap-2">
+        <DetailsLink entry={entry} />
         <form action={setStatus}>
           <input type="hidden" name="entryId" value={row.entryId} />
           <input type="hidden" name="status" value="in_progress" />
@@ -176,7 +178,7 @@ function QueuedRow({ row, order, controls }: { row: UpNextRow; order: string[]; 
           <SubmitButton>Remove</SubmitButton>
         </form>
       </div>
-      {controls.extras(queuedRef(row))}
+      {controls.extras(entry)}
     </div>
   );
 }
@@ -208,22 +210,27 @@ function MoveButton(props: {
 }
 
 
+/** Opens the entry's panel: a dialog over this page with JavaScript, the full page without. */
+function DetailsLink({ entry }: { entry: EntryRef }) {
+  return (
+    <Link
+      href={`/library/item/${entry.itemId}`}
+      aria-label={`Details for ${entry.name}`}
+      className={buttonVariants({ variant: "secondary" })}
+    >
+      Details
+    </Link>
+  );
+}
+
 // The play-again button shows only on a Finished row. It names the count this
 // page showed, so a repeated click counts once.
-function EntryControls({
-  entryId,
-  status,
-  playCount,
-  again,
-}: {
-  entryId: string;
-  status: EntryStatus;
-  playCount: number;
-  again: string;
-}) {
+function EntryControls({ entry }: { entry: EntryRef }) {
+  const { entryId, status, playCount, again } = entry;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <StatusChip status={status} />
+      <DetailsLink entry={entry} />
       {status === "finished" && (
         <form action={playAgain}>
           <input type="hidden" name="entryId" value={entryId} />
@@ -261,7 +268,7 @@ function ownerControls({
   return {
     entry: (entry) => (
       <>
-        <EntryControls entryId={entry.entryId} status={entry.status} playCount={entry.playCount} again={entry.again} />
+        <EntryControls entry={entry} />
         {extras(entry)}
       </>
     ),

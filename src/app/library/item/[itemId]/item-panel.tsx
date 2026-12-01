@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Poster } from "@/components/poster";
@@ -17,7 +17,7 @@ import { getMyLibrary } from "@/lib/library/queries";
 import { getListMemberships, getMyLists } from "@/lib/lists";
 import { createClient } from "@/lib/supabase/server";
 import { playAgain, setBookExclusions, setSeasonExclusions } from "../../actions";
-import { CountControl, EntryExtras, RemoveConfirm, RetagForm, StatusActions } from "../../entry-forms";
+import { CountControl, EntryExtras, PanelLink, RemoveConfirm, RetagForm, StatusActions } from "../../entry-forms";
 import { muted } from "../../rows";
 import { SubmitButton } from "../../submit-button";
 
@@ -26,19 +26,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Everything about one tracked item, for the signed-in user only (INV-001,
  * INV-002). Reads the session, so render it inside <Suspense>. `titleAs` lets a
- * dialog take the title as its own heading; `remove` is an entry id when the
- * Remove confirmation is open. No synopsis anywhere (INV-004).
+ * dialog take the title as its own heading (an element, or a component such as
+ * the dialog's title); `remove` is an entry id when the Remove confirmation is
+ * open; `inDialog` says how its links back to itself navigate (see
+ * `PanelLink`). No synopsis anywhere (INV-004).
  */
 export async function ItemPanelView({
   itemId,
   remove,
   titleAs: Title = "h1",
   titleId,
+  inDialog = false,
 }: {
   itemId: string;
   remove: string | null;
-  titleAs?: "h1" | "h2";
+  titleAs?: "h1" | "h2" | ComponentType<{ id?: string; className?: string; children: ReactNode }>;
   titleId?: string;
+  inDialog?: boolean;
 }) {
   if (!UUID.test(itemId)) notFound();
   const user = await getCurrentUser();
@@ -148,7 +152,13 @@ export async function ItemPanelView({
               <StatusChip status={entry.status} />
             </div>
             {removing === entry.entryId ? (
-              <RemoveConfirm entryId={entry.entryId} title={panel.title} mediaType={panel.mediaType} cancelHref={here} />
+              <RemoveConfirm
+                entryId={entry.entryId}
+                title={panel.title}
+                mediaType={panel.mediaType}
+                cancelHref={here}
+                inDialog={inDialog}
+              />
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <StatusActions entryId={entry.entryId} status={entry.status} />
@@ -159,14 +169,15 @@ export async function ItemPanelView({
                     <SubmitButton>{entry.again}</SubmitButton>
                   </form>
                 )}
-                <Link href={`${here}?remove=${entry.entryId}`} className={buttonVariants({ variant: "secondary" })}>
+                <PanelLink href={`${here}?remove=${entry.entryId}`} inDialog={inDialog}>
                   Remove
-                </Link>
+                </PanelLink>
               </div>
             )}
             <EntryExtras
               entry={{
                 entryId: entry.entryId,
+                itemId: panel.itemId,
                 status: entry.status,
                 playCount: entry.playCount,
                 again: entry.again,
