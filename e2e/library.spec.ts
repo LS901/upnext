@@ -113,7 +113,7 @@ test("add a movie and two seasons, then finish a season", async ({ page }) => {
 
   // Each season is its own entry in the show's panel.
   dialog = await openTile(page, "Harbour of Glass");
-  await expect(dialog.getByRole("heading", { level: 2, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2"]);
+  await expect(dialog.getByRole("heading", { level: 3, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2"]);
   await expect(entry(dialog, "Season 1")).toContainText("Up next");
   await expect(entry(dialog, "Season 2")).toContainText("Up next");
 
@@ -390,7 +390,7 @@ test("a show is one tile however many seasons", async ({ page }) => {
   await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName(/^Harbour of Glass 2 seasons /);
   // And one panel lists every season.
   const dialog = await openTile(page, "Harbour of Glass");
-  await expect(dialog.getByRole("heading", { level: 2, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2"]);
+  await expect(dialog.getByRole("heading", { level: 3, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2"]);
 });
 
 test("Other tab only when there are Other entries", async ({ page, account }) => {

@@ -1,4 +1,5 @@
-import { seasonName } from "@/app/search/season-label";
+import { seasonFacts, seasonName } from "@/app/search/season-label";
+import { formatDuration } from "@/lib/format/duration";
 import { itemLength } from "@/lib/format/length";
 import { playAgainLabel } from "@/lib/format/plays";
 import type { Provider } from "@/lib/providers/types";
@@ -19,6 +20,10 @@ export type PanelEntry = {
   narrators: string | null;
   /** The play-again label rows use ("Watched again", ...). */
   again: string;
+  /** A season's episodes, air date and runtime; null for an item. Never a synopsis (INV-004). */
+  season: Pick<SeasonRow, "episodeCount" | "airDate" | "runtimeMinutes"> | null;
+  /** A season's details line, as My library's season rows read ("8 episodes · 2022 · Time to finish: 6 h 40 min"); null for an item. */
+  details: string | null;
 };
 
 export type ItemPanel = {
@@ -31,7 +36,13 @@ export type ItemPanel = {
   score: number | null;
   scoreCount: number | null;
   providerName: Provider;
+  /**
+   * The item's length; for a show, "Time to finish: …" over its In progress
+   * seasons (else its queued ones), from the runtimes known.
+   */
   length: string | null;
+  /** A book's series name, shown with the series progress; null otherwise. */
+  seriesName: string | null;
   /** Seasons by number; print before audio. */
   entries: PanelEntry[];
   /** "2 of 4 seasons finished", "3 of 7 read"; null with no ShowRow/SeriesRow, or a total of 0. */
@@ -94,6 +105,7 @@ function itemEntries(itemId: string, rows: ItemRow[], series: SeriesRow | null):
     scoreCount: first.scoreCount,
     providerName: first.providerName,
     length: lengths.length ? lengths.join(" · ") : null,
+    seriesName: series?.title ?? null,
     entries: sorted.map((r) => ({
       entryId: r.entryId,
       status: r.status,
@@ -103,6 +115,8 @@ function itemEntries(itemId: string, rows: ItemRow[], series: SeriesRow | null):
       version: r.version,
       narrators: r.narrators,
       again: playAgainLabel(r.mediaType, r.version),
+      season: null,
+      details: null,
     })),
     progress:
       series && total > 0
@@ -133,7 +147,8 @@ function showEntries(showId: string, shows: ShowRow[], queued: QueuedSeasonRow[]
     score: head.score,
     scoreCount: head.scoreCount,
     providerName: "tmdb", // a show with seasons is always a TMDB one
-    length: null,
+    length: showLength(seasons),
+    seriesName: null,
     entries: seasons.map((s) => ({
       entryId: s.entryId,
       status: s.status,
@@ -143,10 +158,24 @@ function showEntries(showId: string, shows: ShowRow[], queued: QueuedSeasonRow[]
       version: null,
       narrators: null,
       again: playAgainLabel("show", null),
+      season: { episodeCount: s.episodeCount, airDate: s.airDate, runtimeMinutes: s.runtimeMinutes },
+      details: seasonFacts(s).join(" · "),
     })),
     progress: show && total > 0 ? { done: finished, total, label: `${finished} of ${total} seasons finished` } : null,
     counting: show
       ? { kind: "season", ownerId: showId, items: show.allSeasons.map((s) => ({ id: s.seasonId, label: s.label, counted: !s.excluded })) }
       : null,
   };
+}
+
+/**
+ * What is left to watch: the runtime of the seasons In progress, or with none,
+ * of the queued ones. Seasons with an unknown runtime are left out of the sum;
+ * null when none is known.
+ */
+function showLength(seasons: SeasonRow[]): string | null {
+  const active = seasons.filter((s) => s.status === "in_progress");
+  const pick = active.length ? active : seasons.filter((s) => s.status === "backlog");
+  const known = pick.map((s) => s.runtimeMinutes).filter((m): m is number => m !== null);
+  return known.length ? `Time to finish: ${formatDuration(known.reduce((a, b) => a + b, 0))}` : null;
 }

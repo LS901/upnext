@@ -215,6 +215,8 @@ test("print and audiobook are one tile, and a started book sits under its series
   await entry(dialog, "Print").getByRole("button", { name: "Start", exact: true }).click();
   await expect(entry(dialog, "Print")).toContainText("In progress");
   await expect(dialog).toContainText("0 of 4 read");
+  // The series is named with its progress.
+  await expect(dialog.getByRole("definition").filter({ hasText: "The Glasswing Cycle · 0 of 4 read" })).toBeVisible();
   await expect(entry(dialog, "Audiobook")).toContainText("Up next");
 
   // Finishing the audiobook counts the book as read.

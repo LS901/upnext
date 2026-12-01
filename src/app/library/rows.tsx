@@ -4,7 +4,7 @@ import { Poster } from "@/components/poster";
 import { StatusChip } from "@/components/status-chip";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { seasonDetails, seasonLabel, seasonName } from "@/app/search/season-label";
+import { seasonFacts, seasonLabel, seasonName } from "@/app/search/season-label";
 import { bookMeta } from "@/lib/format/book";
 import { formatDuration } from "@/lib/format/duration";
 import { itemLength } from "@/lib/format/length";
@@ -64,7 +64,7 @@ export function itemMeta(item: ItemRow): string {
 export function QueuedSummary({ row, href }: { row: UpNextRow; href?: string }) {
   const season = row.kind === "season";
   const meta = season
-    ? [...seasonDetails(row), `Time to finish: ${formatDuration(row.runtimeMinutes)}`, formatScore(row.score, row.scoreCount)]
+    ? [...seasonFacts(row), formatScore(row.score, row.scoreCount)]
     : [itemMeta(row)];
   return (
     <>

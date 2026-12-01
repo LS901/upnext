@@ -304,7 +304,7 @@ test("a show's panel lists each season with its own actions", async ({ page, acc
     .from("seasons")
     .insert([
       { show_id: show.id, season_number: 1, episode_count: 8 },
-      { show_id: show.id, season_number: 2, episode_count: 8 },
+      { show_id: show.id, season_number: 2, episode_count: 8, air_date: "2021-03-04", runtime_minutes: 400 },
       { show_id: show.id, season_number: 3, episode_count: 6 },
     ])
     .select("id, season_number");
@@ -322,6 +322,10 @@ test("a show's panel lists each season with its own actions", async ({ page, acc
   await expect(page.getByRole("heading", { level: 2, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2", "Season 3"]);
   await expect(page.getByText("1 of 3 seasons finished")).toBeVisible();
   await expect(page.getByRole("progressbar")).toBeVisible();
+  // Each season's details, as its My library row read; the show's length is its In progress season's runtime.
+  await expect(block(page, "Season 2")).toContainText("8 episodes · 2021 · Time to finish: 6 h 40 min");
+  await expect(block(page, "Season 3")).toContainText("6 episodes · Time to finish: unknown");
+  await expect(page.getByRole("definition").filter({ hasText: "Time to finish: 6 h 40 min" })).toBeVisible();
   await expect(block(page, "Season 1").getByRole("button", { name: "Watched again" })).toBeVisible();
   await expect(block(page, "Season 2").getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(block(page, "Season 3").getByRole("button", { name: "Start", exact: true })).toBeVisible();

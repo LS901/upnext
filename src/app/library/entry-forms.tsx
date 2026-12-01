@@ -144,11 +144,11 @@ export function RetagForm({ itemId, mediaType }: { itemId: string; mediaType: (t
   return (
     <form action={retagEntry} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="itemId" value={itemId} />
-      <label htmlFor="retag-type" className="text-sm text-muted-foreground">
+      <label htmlFor={`retag-${itemId}`} className="text-sm text-muted-foreground">
         Type
       </label>
       <select
-        id="retag-type"
+        id={`retag-${itemId}`}
         name="mediaType"
         defaultValue={mediaType}
         className="h-11 min-w-0 rounded-md border border-input bg-secondary px-3 text-sm text-foreground lg:h-10"

@@ -70,6 +70,8 @@ export async function ItemPanelView({
   const here = `/library/item/${panel.itemId}`;
   const score = formatScore(panel.score, panel.scoreCount, panel.providerName);
   const started = panel.entries.filter((e) => e.startedAt);
+  // In the dialog the title is its h2, so each entry label is an h3; on the page they are h2s under the h1.
+  const EntryHeading = inDialog ? "h3" : "h2";
 
   return (
     <article className="flex min-w-0 flex-col gap-6">
@@ -89,7 +91,7 @@ export async function ItemPanelView({
             {started.map((e) => (
               <span key={e.entryId} className="block">
                 {e.label && started.length > 1 ? `${e.label}: ` : ""}
-                {startedLabel(e.startedAt!, today)}
+                {startedLabel(e.startedAt!, today, e.status)}
               </span>
             ))}
           </Stat>
@@ -101,9 +103,10 @@ export async function ItemPanelView({
               aria-label={panel.progress.label}
               className="mb-1 max-w-48"
             />
-            {panel.progress.label}
+            {panel.seriesName ? `${panel.seriesName} · ${panel.progress.label}` : panel.progress.label}
           </Stat>
         )}
+        {panel.seriesName && !panel.progress && <Stat term="Series">{panel.seriesName}</Stat>}
         {panel.length && <Stat term="Length">{panel.length}</Stat>}
         {panel.entries.some((e) => e.playCount >= 1) && (
           <Stat term="Played">
@@ -142,10 +145,11 @@ export async function ItemPanelView({
             className="flex min-w-0 flex-col gap-3 rounded-xl border border-border p-4"
           >
             {entry.label && (
-              <h2 id={labelId} className="text-lg font-semibold">
+              <EntryHeading id={labelId} className="text-lg font-semibold">
                 {entry.label}
-              </h2>
+              </EntryHeading>
             )}
+            {entry.details && <p className={muted}>{entry.details}</p>}
             <div className="flex flex-wrap items-center gap-2">
               <StatusChip status={entry.status} />
             </div>

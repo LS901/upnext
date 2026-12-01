@@ -98,6 +98,55 @@ describe("itemPanel", () => {
     expect(panel.counting).toEqual({ kind: "book", ownerId: "sr", items: [{ id: "b1", label: "#1 One", counted: true }] });
   });
 
+  test("each season entry carries its episodes, air date and runtime; items carry none", () => {
+    const view = withGroups(
+      [{ status: "finished", label: "Finished", rows: [show("Harbour Lights", [season(1, { status: "finished", runtimeMinutes: 400 })])] }],
+      { show: [queuedSeason("Harbour Lights", 2, { episodeCount: 1, airDate: null, runtimeMinutes: null })] },
+    );
+    const panel = itemPanel(view, "Harbour Lights")!;
+    expect(panel.entries.map((e) => e.season)).toEqual([
+      { episodeCount: 8, airDate: "2022-05-01", runtimeMinutes: 400 },
+      { episodeCount: 1, airDate: null, runtimeMinutes: null },
+    ]);
+    expect(panel.entries.map((e) => e.details)).toEqual([
+      "8 episodes · 2022 · Time to finish: 6 h 40 min",
+      "1 episode · Time to finish: unknown",
+    ]);
+    const movie = itemPanel(withGroups([], { movie: [item("m1")] }), "m1")!;
+    expect(movie.entries[0]).toMatchObject({ season: null, details: null });
+  });
+
+  test("a show's length is its In progress seasons' runtime", () => {
+    const row = show("Mist", [season(2, { runtimeMinutes: 300 }), season(3, { runtimeMinutes: 100 })]);
+    const view = withGroups([{ status: "in_progress", label: "In progress", rows: [row] }], {
+      show: [queuedSeason("Mist", 4, { runtimeMinutes: 999 })],
+    });
+    expect(itemPanel(view, "Mist")!.length).toBe("Time to finish: 6 h 40 min");
+  });
+
+  test("with nothing In progress a show's length is its queued seasons' runtime", () => {
+    const row = show("Mist", [season(1, { status: "finished", runtimeMinutes: 999 })]);
+    const view = withGroups([{ status: "finished", label: "Finished", rows: [row] }], {
+      show: [queuedSeason("Mist", 2, { runtimeMinutes: 45 }), queuedSeason("Mist", 3, { runtimeMinutes: null })],
+    });
+    expect(itemPanel(view, "Mist")!.length).toBe("Time to finish: 45 min");
+  });
+
+  test("a show with no known runtime, or only finished seasons, has no length", () => {
+    expect(itemPanel(withGroups([], { show: [queuedSeason("Mist", 1)] }), "Mist")!.length).toBeNull();
+    const done = show("Done", [season(1, { status: "finished", runtimeMinutes: 60 })]);
+    expect(itemPanel(withGroups([{ status: "finished", label: "Finished", rows: [done] }]), "Done")!.length).toBeNull();
+  });
+
+  test("a book in a series carries the series name; others have none", () => {
+    const b = { ...item("b1", { mediaType: "book", version: "print", status: "finished" }), position: "3" };
+    const s = series("sr", [b], { title: "The Example Cycle", progress: { read: 3, total: 7 } });
+    const panel = itemPanel(withGroups([{ status: "finished", label: "Finished", rows: [s] }]), "b1")!;
+    expect(panel.seriesName).toBe("The Example Cycle");
+    expect(itemPanel(withGroups([], { book: [item("b2", { mediaType: "book", version: "print" })] }), "b2")!.seriesName).toBeNull();
+    expect(itemPanel(withGroups([], { show: [queuedSeason("Mist", 1)] }), "Mist")!.seriesName).toBeNull();
+  });
+
   test("an unknown item id is null", () => {
     expect(itemPanel(emptyView(), "nope")).toBeNull();
   });

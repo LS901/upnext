@@ -63,7 +63,7 @@ function SpotlightCard({ panel, today }: { panel: ItemPanel; today: string }) {
         </h3>
         <p className="text-sm text-muted-foreground">{[TYPE_LABELS[panel.mediaType], ...labels].join(" · ")}</p>
         <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          {started && <Stat term="Started">{startedLabel(started, today)}</Stat>}
+          {started && <Stat term="Started">{startedLabel(started, today, "in_progress")}</Stat>}
           {panel.progress && (
             <Stat term="Progress">
               <Progress
@@ -71,7 +71,7 @@ function SpotlightCard({ panel, today }: { panel: ItemPanel; today: string }) {
                 aria-label={panel.progress.label}
                 className="mt-1.5 mb-1 max-w-40"
               />
-              {panel.progress.label}
+              {panel.seriesName ? `${panel.seriesName} · ${panel.progress.label}` : panel.progress.label}
             </Stat>
           )}
           {panel.length && <Stat term="Length">{panel.length}</Stat>}
