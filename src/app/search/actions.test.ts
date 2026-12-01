@@ -54,6 +54,11 @@ test("addItem imports, inserts a Backlog entry as the user and goes back to the 
   });
 });
 
+test("addItem with a safe returnTo redirects there instead of the search", async () => {
+  await expect(addItem(movie({ returnTo: "/?type=movie" }))).rejects.toThrow("redirect:/?type=movie");
+  await expect(addItem(movie({ returnTo: "//evil.test" }))).rejects.toThrow("redirect:/search?q=Kestrel&added=1");
+});
+
 test("addItem treats an existing entry (23505) as success (INV-008)", async () => {
   insert.mockResolvedValue(pgError("23505"));
   await expect(addItem(movie())).rejects.toThrow("redirect:/search?q=Kestrel&added=1");

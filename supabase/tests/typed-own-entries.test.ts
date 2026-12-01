@@ -105,6 +105,43 @@ describe("typed own entries", () => {
     expect(l).toEqual([{ list_id: list!.id }]);
   });
 
+  const twoSeasons = async () => {
+    const admin = adminClient();
+    const { data: show } = await admin.from("items").select("id").eq("title", "Harbour Lights").single();
+    const { data: seasons } = await admin
+      .from("seasons")
+      .select("id")
+      .eq("show_id", show!.id)
+      .order("season_number")
+      .limit(2);
+    return seasons!.map((s) => s.id);
+  };
+  const queueSeason = async (seasonId: string) => {
+    const { data, error } = await owner.client
+      .from("library_entries")
+      .insert({ season_id: seasonId })
+      .select("up_next_position")
+      .single();
+    expect(error).toBeNull();
+    return data!.up_next_position!;
+  };
+
+  test("a new own TV entry queues after the queued seasons", async () => {
+    const [a, b] = await twoSeasons();
+    const seasonPositions = [await queueSeason(a), await queueSeason(b)];
+    const id = await makeItem(owner, "show", "Invented Own Show");
+    const entry = await makeEntry(owner, id, "show");
+    expect(entry.up_next_position).toBeGreaterThan(Math.max(...seasonPositions));
+  });
+
+  test("a season added after an own TV entry queues below it", async () => {
+    const [a] = await twoSeasons();
+    const id = await makeItem(owner, "show", "Invented Own Show");
+    const entry = await makeEntry(owner, id, "show");
+    const seasonPosition = await queueSeason(a);
+    expect(seasonPosition).toBeGreaterThan(entry.up_next_position!);
+  });
+
   test("retag into TV goes after the queued seasons", async () => {
     const admin = adminClient();
     const { data: show } = await admin.from("items").select("id").eq("title", "Harbour Lights").single();

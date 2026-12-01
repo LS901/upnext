@@ -59,6 +59,36 @@ test("adds a manual item and a Backlog entry as the user, then goes back to the 
   });
 });
 
+test("adds an own TV entry with its type", async () => {
+  await expect(addOwnEntry(own({ mediaType: "show" }))).rejects.toThrow("added=1");
+  expect(itemInsert).toHaveBeenCalledWith(expect.objectContaining({ media_type: "show" }));
+  expect(entryInsert).toHaveBeenCalledExactlyOnceWith({
+    item_id: "item-1",
+    item_media_type: "show",
+    user_id: USER.id,
+    status: "backlog",
+  });
+  expect(entryInsert.mock.calls[0][0]).not.toHaveProperty("book_version");
+});
+
+test("adds an own Book as print", async () => {
+  await expect(addOwnEntry(own({ mediaType: "book" }))).rejects.toThrow("added=1");
+  expect(itemInsert).toHaveBeenCalledWith(expect.objectContaining({ media_type: "book" }));
+  expect(entryInsert).toHaveBeenCalledExactlyOnceWith({
+    item_id: "item-1",
+    item_media_type: "book",
+    book_version: "print",
+    user_id: USER.id,
+    status: "backlog",
+  });
+});
+
+test("an unknown type is refused", async () => {
+  await expect(addOwnEntry(own({ mediaType: "season" }))).rejects.toThrow("error=own-entry");
+  expect(itemInsert).not.toHaveBeenCalled();
+  expect(entryInsert).not.toHaveBeenCalled();
+});
+
 test("trims the title, and an empty length means none", async () => {
   await expect(addOwnEntry(own({ title: "  Spaced Out  ", lengthNote: "   " }))).rejects.toThrow("added=1");
   expect(itemInsert).toHaveBeenCalledWith(expect.objectContaining({ title: "Spaced Out", length_note: null }));

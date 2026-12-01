@@ -28,7 +28,19 @@ function OwnedButton({ label }: { label: string }) {
 }
 
 // `version` is set for books only: print, or audio.
-function AddForm({ result: r, state, label, version }: { result: SearchResult; state: SearchState; label: string; version?: BookVersion }) {
+function AddForm({
+  result: r,
+  state,
+  label,
+  version,
+  returnTo,
+}: {
+  result: SearchResult;
+  state: SearchState;
+  label: string;
+  version?: BookVersion;
+  returnTo?: string;
+}) {
   return (
     <form action={addItem}>
       <input type="hidden" name="provider" value={r.provider} />
@@ -36,6 +48,7 @@ function AddForm({ result: r, state, label, version }: { result: SearchResult; s
       <input type="hidden" name="providerId" value={r.providerId} />
       {version && <input type="hidden" name="version" value={version} />}
       <input type="hidden" name="q" value={state.q} />
+      {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
       {state.exclude.map((type) => (
         <input key={type} type="hidden" name="exclude" value={type} />
       ))}
@@ -52,6 +65,7 @@ export function ResultCard({
   state,
   heading: Heading = "h2",
   className,
+  returnTo,
 }: {
   result: SearchResult;
   owned: boolean;
@@ -59,6 +73,7 @@ export function ResultCard({
   state: SearchState;
   heading?: "h2" | "h3";
   className?: string;
+  returnTo?: string;
 }) {
   return (
     <li className={className}>
@@ -76,12 +91,12 @@ export function ResultCard({
                 {versions.has("print") ? (
                   <OwnedButton label="In your library" />
                 ) : (
-                  <AddForm result={r} state={state} label="Add" version="print" />
+                  <AddForm result={r} state={state} label="Add" version="print" returnTo={returnTo} />
                 )}
                 {versions.has("audio") ? (
                   <OwnedButton label="Audiobook in your library" />
                 ) : (
-                  r.hasAudiobook && <AddForm result={r} state={state} label="Add audiobook" version="audio" />
+                  r.hasAudiobook && <AddForm result={r} state={state} label="Add audiobook" version="audio" returnTo={returnTo} />
                 )}
               </>
             ) : (
@@ -92,7 +107,7 @@ export function ResultCard({
                     Choose seasons
                   </Link>
                 ) : (
-                  !owned && <AddForm result={r} state={state} label="Add" />
+                  !owned && <AddForm result={r} state={state} label="Add" returnTo={returnTo} />
                 )}
               </>
             )}

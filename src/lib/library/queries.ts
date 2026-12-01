@@ -27,7 +27,7 @@ export type ItemRow = Score & {
   status: EntryStatus;
   /** Extra plays: 0 until played again (Finished itself is one play). */
   playCount: number;
-  mediaType: "movie" | "game" | "book" | "other";
+  mediaType: "movie" | "show" | "game" | "book" | "other";
   version: "print" | "audio" | null;
   title: string;
   imageUrl: string | null;
@@ -145,9 +145,8 @@ export async function getMyLibrary(
   for (const e of entries) {
     if (e.item) {
       const i = e.item;
-      const mediaType = i.media_type;
-      if (mediaType === "show") continue; // the schema never lets an item entry be a show
-      const row = itemRow(e.id, e.status, e.play_count, e.book_version, { ...i, media_type: mediaType });
+      // A "show" item here is a manual one (the schema allows no other).
+      const row = itemRow(e.id, e.status, e.play_count, e.book_version, i);
       if (i.media_type === "book" && i.series) {
         seriesBooks.push({
           seriesId: i.series.id,
@@ -272,7 +271,7 @@ type BookVersion = Database["public"]["Enums"]["book_version"];
 type CatalogueItem = {
   id: string;
   provider: Provider;
-  media_type: "movie" | "game" | "book" | "other";
+  media_type: "movie" | "show" | "game" | "book" | "other";
   title: string;
   image_ref: string | null;
   runtime_minutes: number | null;
@@ -315,7 +314,7 @@ function itemRow(
     minutes,
     pages: version === "print" ? i.page_count : null,
     narrators: version === "audio" ? i.narrators : null,
-    lengthNote: i.media_type === "other" ? i.length_note : null,
+    lengthNote: i.provider === "manual" ? i.length_note : null,
     providerName: i.provider,
     score: i.score,
     scoreCount: i.score_count,
