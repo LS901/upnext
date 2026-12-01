@@ -10,15 +10,18 @@ export function TypeTabs({
   current,
   counts,
   hrefFor,
+  hideWhenEmpty = [],
 }: {
   current: TabType;
   counts: Record<TabType, number>;
   hrefFor: (type: TabType) => string;
+  /** Tabs left out while their count is 0 (the current tab always shows). */
+  hideWhenEmpty?: TabType[];
 }) {
   return (
     <nav aria-label="Type">
       <ul className="flex flex-wrap gap-2">
-        {TAB_TYPES.map((type) => (
+        {TAB_TYPES.filter((type) => type === current || counts[type] > 0 || !hideWhenEmpty.includes(type)).map((type) => (
           <li key={type}>
             <Link
               href={hrefFor(type)}

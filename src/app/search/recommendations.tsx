@@ -5,6 +5,7 @@ import { getGenreEntries, getPins } from "@/lib/recommendations/library";
 import { suggestByGenre } from "@/lib/recommendations/suggest";
 import type { SearchResult } from "@/lib/providers/types";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 import type { SearchState } from "./params";
 import { ResultCard } from "./result-card";
 
@@ -22,7 +23,7 @@ export async function Recommendations({ userId, state }: { userId: string; state
   const supabase = await createClient();
   const [entries, pins] = await Promise.all([getGenreEntries(supabase, userId), getPins(supabase, userId)]);
   if (!pins.length && !entries.some((e) => e.mediaType !== "other" && e.genres.length)) {
-    return <p className="text-muted-foreground">Add a few things and we&apos;ll suggest more like them.</p>;
+    return <NoRecommendations />;
   }
   const rows = rowsFor(entries, pins, state.exclude);
   return (
@@ -37,7 +38,24 @@ export async function Recommendations({ userId, state }: { userId: string; state
   );
 }
 
-async function Row({ row, userId, state }: { row: GenreRow; userId: string; state: SearchState }) {
+/**
+ * One genre row. `returnTo` is where an Add lands afterwards (Home passes its
+ * tab); `compact` is Home's smaller version, a level down (an h3 under its
+ * Recommended heading) with narrower cards.
+ */
+export async function Row({
+  row,
+  userId,
+  state,
+  returnTo,
+  compact = false,
+}: {
+  row: GenreRow;
+  userId: string;
+  state: SearchState;
+  returnTo?: string;
+  compact?: boolean;
+}) {
   const suggestions = await suggestByGenre(row.mediaType, row.genre);
   // A failing provider, or a genre with nothing in it: the row is simply absent.
   if (!suggestions.length) return null;
@@ -55,11 +73,12 @@ async function Row({ row, userId, state }: { row: GenreRow; userId: string; stat
 
   const title = rowTitle(row.mediaType, row.genre);
   const id = `recs-${row.mediaType}-${encodeURIComponent(row.genre).replace(/[^A-Za-z0-9-]/g, "_")}`;
+  const Heading = compact ? "h3" : "h2";
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <h2 id={id} className="text-lg font-semibold [overflow-wrap:anywhere]">
+      <Heading id={id} className={cn("font-semibold [overflow-wrap:anywhere]", compact ? "text-base" : "text-lg")}>
         {title}
-      </h2>
+      </Heading>
       {/* Scrolls inside itself, so the page never scrolls sideways; every card holds a focusable control. */}
       <ul className="-m-1 flex gap-3 overflow-x-auto p-1 pb-3">
         {shown.map((r) => (
@@ -69,8 +88,9 @@ async function Row({ row, userId, state }: { row: GenreRow; userId: string; stat
             owned={false}
             versions={new Set()}
             state={state}
-            heading="h3"
-            className="w-72 shrink-0"
+            heading={compact ? "h4" : "h3"}
+            className={compact ? "w-64 shrink-0" : "w-72 shrink-0"}
+            returnTo={returnTo}
           />
         ))}
       </ul>
@@ -90,6 +110,11 @@ function RowSkeleton() {
       </div>
     </div>
   );
+}
+
+/** What shows when there's nothing to base a suggestion on yet. */
+export function NoRecommendations() {
+  return <p className="text-muted-foreground">Add a few things and we&apos;ll suggest more like them.</p>;
 }
 
 export function RecommendationsSkeleton() {

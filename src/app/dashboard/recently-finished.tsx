@@ -19,7 +19,7 @@ export function RecentlyFinished({ finished, today }: { finished: FinishedEntry[
             imageUrl={e.imageUrl}
             mediaType={e.mediaType}
             detail={`Finished ${formatDay(e.finishedAt.slice(0, 10), today)}`}
-            href="/library"
+            href={`/library/item/${e.itemId}`}
           />
         ))}
       </PosterRail>

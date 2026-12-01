@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Poster } from "@/components/poster";
 import { StatusChip } from "@/components/status-chip";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { seasonDetails, seasonLabel, seasonName } from "@/app/search/season-label";
+import { seasonFacts, seasonLabel, seasonName } from "@/app/search/season-label";
 import { bookMeta } from "@/lib/format/book";
 import { formatDuration } from "@/lib/format/duration";
+import { itemLength } from "@/lib/format/length";
 import { playAgainLabel, playCountLine } from "@/lib/format/plays";
 import { formatScore } from "@/lib/format/score";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
@@ -27,8 +29,11 @@ import { queuedTitle } from "./drag-name";
 
 export const muted = "text-sm text-muted-foreground break-words";
 
-/** One library entry, as the controls beside it need it. `name` tells entries apart when heard. */
-export type EntryRef = { entryId: string; status: EntryStatus; playCount: number; again: string; name: string };
+/**
+ * One library entry, as the controls beside it need it. `name` tells entries apart when heard;
+ * `itemId` is the item whose panel holds the entry (for a season, its show).
+ */
+export type EntryRef = { entryId: string; itemId: string; status: EntryStatus; playCount: number; again: string; name: string };
 
 export type RowControls = {
   /** What sits beside each entry: the owner's controls, or just its status. */
@@ -44,27 +49,48 @@ export const READ_ONLY: RowControls = { entry: (entry) => <StatusChip status={en
 const audioName = (row: ItemRow) => (row.version === "audio" ? `${row.title} · Audiobook` : row.title);
 
 export function itemMeta(item: ItemRow): string {
+  // An own entry (any type) has no time and no score: its label, then the length the user typed.
+  if (item.providerName === "manual" || item.mediaType === "other") {
+    return item.lengthNote ? `${TYPE_LABELS[item.mediaType]} · ${item.lengthNote}` : TYPE_LABELS[item.mediaType];
+  }
   if (item.mediaType === "book") return bookMeta(item);
-  // Other has no time, no score: its label, then the length the user typed.
-  if (item.mediaType === "other") return item.lengthNote ? `${TYPE_LABELS.other} · ${item.lengthNote}` : TYPE_LABELS.other;
-  const time =
-    item.mediaType === "game"
-      ? `Time to beat: ${formatDuration(item.minutes)} (story)`
-      : `Time to finish: ${formatDuration(item.minutes)}`;
-  return [TYPE_LABELS[item.mediaType], time, formatScore(item.score, item.scoreCount, item.providerName)].join(" · ");
+  return [TYPE_LABELS[item.mediaType], itemLength(item), formatScore(item.score, item.scoreCount, item.providerName)].join(" · ");
 }
 
-/** A queued row's poster, title and details; the page adds what goes under them. */
-export function QueuedSummary({ row }: { row: UpNextRow }) {
+/**
+ * A queued row's poster, title and details; the page adds what goes under them.
+ * With `href`, the title links there (Home: the entry's panel).
+ */
+export function QueuedSummary({
+  row,
+  href,
+  posterSize = "md",
+}: {
+  row: UpNextRow;
+  href?: string;
+  /** Home's narrow Up next column uses the small poster, so the title sits beside it. */
+  posterSize?: "sm" | "md";
+}) {
   const season = row.kind === "season";
   const meta = season
-    ? [...seasonDetails(row), `Time to finish: ${formatDuration(row.runtimeMinutes)}`, formatScore(row.score, row.scoreCount)]
+    ? [...seasonFacts(row), formatScore(row.score, row.scoreCount)]
     : [itemMeta(row)];
   return (
     <>
-      <Poster url={row.imageUrl} title={queuedTitle(row)} size="md" mediaType={season ? "show" : row.mediaType} />
+      <Poster url={row.imageUrl} title={queuedTitle(row)} size={posterSize} mediaType={season ? "show" : row.mediaType} />
       <div className="min-w-0 flex-1 basis-32">
-        <h4 className="font-medium break-words">{queuedTitle(row)}</h4>
+        <h4 className="font-medium break-words">
+          {href ? (
+            <Link
+              href={href}
+              className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-0"
+            >
+              {queuedTitle(row)}
+            </Link>
+          ) : (
+            queuedTitle(row)
+          )}
+        </h4>
         <p className={muted}>{meta.join(" · ")}</p>
       </div>
     </>
@@ -75,6 +101,7 @@ export function QueuedSummary({ row }: { row: UpNextRow }) {
 export function queuedRef(row: UpNextRow): EntryRef {
   return {
     entryId: row.entryId,
+    itemId: row.kind === "season" ? row.showId : row.itemId,
     status: row.status,
     playCount: row.playCount,
     again: row.kind === "season" ? playAgainLabel("show", null) : playAgainLabel(row.mediaType, row.version),
@@ -117,6 +144,7 @@ function Item({ item, controls }: { item: ItemRow; controls: RowControls }) {
       </div>
       {controls.entry({
         entryId: item.entryId,
+        itemId: item.itemId,
         status: item.status,
         playCount: item.playCount,
         again: playAgainLabel(item.mediaType, item.version),
@@ -144,7 +172,7 @@ function Show({ show, controls }: { show: ShowRow; controls: RowControls }) {
       {controls.showCount?.(show)}
       <ul className="mt-2 flex flex-col divide-y divide-border sm:pl-24">
         {show.seasons.map((season) => (
-          <Season key={season.entryId} season={season} showTitle={show.title} controls={controls} />
+          <Season key={season.entryId} season={season} show={show} controls={controls} />
         ))}
       </ul>
     </li>
@@ -187,6 +215,7 @@ function SeriesBook({ book, controls }: { book: SeriesBookRow; controls: RowCont
       </div>
       {controls.entry({
         entryId: book.entryId,
+        itemId: book.itemId,
         status: book.status,
         playCount: book.playCount,
         again: playAgainLabel("book", book.version),
@@ -196,7 +225,7 @@ function SeriesBook({ book, controls }: { book: SeriesBookRow; controls: RowCont
   );
 }
 
-function Season({ season, showTitle, controls }: { season: SeasonRow; showTitle: string; controls: RowControls }) {
+function Season({ season, show, controls }: { season: SeasonRow; show: ShowRow; controls: RowControls }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-2">
       <div className="min-w-0 flex-1 basis-32">
@@ -206,10 +235,11 @@ function Season({ season, showTitle, controls }: { season: SeasonRow; showTitle:
       </div>
       {controls.entry({
         entryId: season.entryId,
+        itemId: show.showId,
         status: season.status,
         playCount: season.playCount,
         again: playAgainLabel("show", null),
-        name: `${showTitle} · ${seasonName(season.number)}`,
+        name: `${show.title} · ${seasonName(season.number)}`,
       })}
     </li>
   );

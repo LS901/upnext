@@ -27,7 +27,7 @@ export const viewport: Viewport = {
   themeColor: "#0c0b12",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children, modal }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
@@ -58,6 +58,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </footer>
           </div>
         </div>
+        {/* The entry panel as a dialog, when an in-app link opened it (`@modal`). */}
+        {modal}
       </body>
     </html>
   );

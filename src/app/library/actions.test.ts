@@ -7,7 +7,7 @@ import { deleteEntry, setEntryStatus } from "@/lib/library/queries";
 import { placeInUpNext } from "@/lib/library/up-next";
 import { createClient } from "@/lib/supabase/server";
 import * as actions from "./actions";
-import { placeUpNext, removeEntry, setStatus, setUpNextVisibility } from "./actions";
+import { placeUpNext, removeEntry, retagEntry, setStatus, setUpNextVisibility } from "./actions";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
@@ -25,7 +25,7 @@ vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 const USER = { id: "user-1", username: "user-abcd1234" };
 const ENTRY = "0b5d6c1e-3f7a-4d2b-9c8e-1a2b3c4d5e6f";
 const OTHER = "9f8e7d6c-5b4a-4321-8fed-cba987654321";
-const client = { from: vi.fn() };
+const client = { from: vi.fn(), rpc: vi.fn() };
 const cookieStore = { set: vi.fn() };
 
 function form(fields: Record<string, string>): FormData {
@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.mocked(setEntryStatus).mockReset().mockResolvedValue();
   vi.mocked(deleteEntry).mockReset().mockResolvedValue();
   vi.mocked(refresh).mockClear();
+  client.rpc.mockReset().mockResolvedValue({ error: null });
   vi.mocked(createClient).mockResolvedValue(client as never);
   vi.mocked(placeInUpNext).mockReset();
   cookieStore.set.mockReset();
@@ -55,6 +56,38 @@ test("removeEntry deletes the entry as the signed-in user, then refreshes the pa
   await removeEntry(form({ entryId: ENTRY }));
   expect(deleteEntry).toHaveBeenCalledExactlyOnceWith(client, USER.id, ENTRY);
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("removeEntry with a safe returnTo redirects there", async () => {
+  await expect(removeEntry(form({ entryId: ENTRY, returnTo: "/library?type=book" }))).rejects.toThrow(
+    "redirect:/library?type=book",
+  );
+  expect(deleteEntry).toHaveBeenCalledExactlyOnceWith(client, USER.id, ENTRY);
+});
+
+test("removeEntry ignores an unsafe returnTo", async () => {
+  for (const bad of ["//evil.test", "https://evil.test", "/library?type=x&y=1", "/search"]) {
+    await removeEntry(form({ entryId: ENTRY, returnTo: bad }));
+  }
+  expect(refresh).toHaveBeenCalledTimes(4);
+});
+
+test("retagEntry calls the RPC as the user and refreshes", async () => {
+  await retagEntry(form({ itemId: ENTRY, mediaType: "show" }));
+  expect(client.rpc).toHaveBeenCalledExactlyOnceWith("retag_manual_item", { p_item_id: ENTRY, p_media_type: "show" });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("retagEntry refuses a bad id or type before any write", async () => {
+  await expect(retagEntry(form({ itemId: "nope", mediaType: "show" }))).rejects.toThrow("Not a type change");
+  await expect(retagEntry(form({ itemId: ENTRY, mediaType: "season" }))).rejects.toThrow("Not a type change");
+  expect(client.rpc).not.toHaveBeenCalled();
+});
+
+test("retagEntry throws when the database refuses", async () => {
+  client.rpc.mockResolvedValue({ error: { code: "P0002", message: "no such item" } });
+  await expect(retagEntry(form({ itemId: ENTRY, mediaType: "game" }))).rejects.toThrow("no such item");
+  expect(refresh).not.toHaveBeenCalled();
 });
 
 test("a status or entry id that isn't valid is refused before anything is written", async () => {

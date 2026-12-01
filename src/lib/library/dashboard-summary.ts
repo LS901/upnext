@@ -1,5 +1,7 @@
 import type { MediaType } from "@/lib/providers/types";
 import type { LibraryView } from "./queries";
+import type { TabType } from "./type-filter";
+import type { QueueType } from "./up-next-order";
 
 export type DashboardStats = {
   backlog: number;
@@ -37,6 +39,14 @@ export function summarise(view: LibraryView): DashboardStats {
   return stats;
 }
 
+/** On All, the view without the hidden queues' Up next entries (the Show boxes); a type tab always counts its own queue. */
+export function withoutHidden(view: LibraryView, tab: TabType, hidden: readonly QueueType[]): LibraryView {
+  if (tab !== "all" || !hidden.length) return view;
+  const upNext = { ...view.upNext };
+  for (const type of hidden) upNext[type] = [];
+  return { ...view, upNext };
+}
+
 export function timeLeftLabel(minutes: number, unknown: number, pages = 0): string | null {
   const hours = Math.round(minutes / 60);
   const parts: string[] = [];
@@ -49,6 +59,8 @@ export function timeLeftLabel(minutes: number, unknown: number, pages = 0): stri
 /** An Up next entry that is not out yet. `releaseDate` is YYYY-MM-DD; the title is the show's for a season. */
 export type RadarEntry = {
   entryId: string;
+  /** The item whose panel holds the entry (for a season, its show). */
+  itemId: string;
   title: string;
   mediaType: MediaType;
   /** Set for a book entry, so an audiobook's title reads apart. */

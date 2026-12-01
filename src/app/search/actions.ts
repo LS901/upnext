@@ -10,6 +10,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { text, texts } from "@/app/form-data";
 import { parseSearch, pickerHref, searchHref } from "./params";
 import type { BookVersion } from "@/lib/library/in-library";
+import { safeReturnTo } from "@/lib/library/return-to";
 import { logProviderFailure, OWN_LENGTH_MAX, OWN_TITLE_MAX, PROVIDER_ID } from "./shared";
 
 type NewEntry = Pick<
@@ -54,7 +55,7 @@ export async function addItem(formData: FormData) {
     ],
     searchHref(search, { failed: provider }),
   );
-  redirect(searchHref(search, { added: "1" }));
+  redirect(safeReturnTo(text(formData, "returnTo")) ?? searchHref(search, { added: "1" }));
 }
 
 // Adds the chosen seasons of a TMDB show to the signed-in user's Backlog.
@@ -85,6 +86,10 @@ export async function addSeasons(formData: FormData) {
   redirect(searchHref(search, { added: "1" }));
 }
 
+const OWN_TYPES = ["movie", "show", "game", "book", "other"] as const;
+type OwnType = (typeof OWN_TYPES)[number];
+const isOwnType = (value: string): value is OwnType => (OWN_TYPES as readonly string[]).includes(value);
+
 // Counted in characters (code points), as the database counts the length note.
 const chars = (value: string) => Array.from(value).length;
 
@@ -100,7 +105,8 @@ export async function addOwnEntry(formData: FormData) {
   const search = parseSearch({ q: text(formData, "q"), exclude: texts(formData, "exclude") });
   const title = text(formData, "title").trim();
   const lengthNote = text(formData, "lengthNote").trim();
-  if (!title || chars(title) > OWN_TITLE_MAX) redirect(searchHref(search, { error: "own-entry" }));
+  const type = text(formData, "mediaType") || "other";
+  if (!title || chars(title) > OWN_TITLE_MAX || !isOwnType(type)) redirect(searchHref(search, { error: "own-entry" }));
   if (chars(lengthNote) > OWN_LENGTH_MAX) redirect(searchHref(search, { error: "own-length" }));
 
   const supabase = await createClient();
@@ -108,7 +114,7 @@ export async function addOwnEntry(formData: FormData) {
     .from("items")
     .insert({
       provider: "manual",
-      media_type: "other",
+      media_type: type,
       provider_id: randomUUID(),
       title,
       length_note: lengthNote || null,
@@ -120,7 +126,14 @@ export async function addOwnEntry(formData: FormData) {
 
   const { error: entryError } = await supabase
     .from("library_entries")
-    .insert({ item_id: item.id, item_media_type: "other", user_id: user.id, status: "backlog" });
+    .insert({
+      item_id: item.id,
+      item_media_type: type,
+      // An own book is print, as the database requires.
+      ...(type === "book" ? { book_version: "print" as const } : {}),
+      user_id: user.id,
+      status: "backlog",
+    });
   if (entryError) {
     // Don't leave an item with no entry behind.
     await supabase.from("items").delete().eq("id", item.id).eq("owner_id", user.id);

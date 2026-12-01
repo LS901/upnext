@@ -1,6 +1,6 @@
 // The dashboard reads only the caller's rows (INV-001): the release radar holds the
 // caller's future Backlog entries, and Recently finished follows finished_at.
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { getDashboard } from "../../src/lib/library/dashboard";
 import { summarise } from "../../src/lib/library/dashboard-summary";
@@ -128,5 +128,35 @@ describe("Dashboard data", () => {
     const dash = await getDashboard(a.client, a.id, TODAY);
     expect(dash.stats).toEqual(summarise(await getMyLibrary(a.client, a.id)));
     expect(dash.stats).toMatchObject({ backlog: 4, inProgress: 1, finished: 2 });
+  });
+
+  test("recently finished on the TV tab holds finished seasons and own TV entries", async () => {
+    const admin = adminClient();
+    const { data: show, error: showError } = await admin.from("items").select("id").eq("title", "Dash Future Show").single();
+    if (showError) throw showError;
+    const { data: season, error: seasonError } = await admin
+      .from("seasons")
+      .insert({ show_id: show.id, season_number: 1, air_date: day(-50) })
+      .select("id")
+      .single();
+    if (seasonError) throw seasonError;
+    const { data: own, error: ownError } = await a.client
+      .from("items")
+      .insert({ provider: "manual", media_type: "show", provider_id: randomUUID(), title: "Dash Own Show", owner_id: a.id })
+      .select("id")
+      .single();
+    if (ownError) throw ownError;
+    itemIds.push(own.id);
+    for (const row of [{ season_id: season.id }, { item_id: own.id, item_media_type: "show" as const }]) {
+      const { error } = await a.client.from("library_entries").insert({ ...row, status: "finished" });
+      if (error) throw error;
+    }
+
+    const { recentlyFinished } = await getDashboard(a.client, a.id, TODAY, "show");
+    expect(recentlyFinished.map((e) => [e.title, e.seasonNumber]).sort()).toEqual([
+      ["Dash Future Show", 1],
+      ["Dash Own Show", null],
+    ]);
+    expect(recentlyFinished.every((e) => e.mediaType === "show")).toBe(true);
   });
 });

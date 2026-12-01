@@ -10,7 +10,7 @@ type Client = SupabaseClient<Database>;
 /**
  * The genres of the user's library, one entry per item: a show once however
  * many of its seasons are tracked, a book once for print and audio. An item
- * counts as Dropped only when every entry of it is. Pass the user's own client;
+ * counts as In progress when any entry of it is, and as Dropped only when every entry of it is. Pass the user's own client;
  * it can read other users' public entries, so the query is filtered to `userId`.
  */
 export async function getGenreEntries(supabase: Client, userId: string): Promise<GenreEntry[]> {
@@ -35,7 +35,8 @@ export async function getGenreEntries(supabase: Client, userId: string): Promise
     found.statuses.add(row.status);
   }
   return [...byItem.values()].map(({ entry, statuses }) => {
-    const kept = [...statuses].find((s) => s !== "dropped");
+    // In progress wins (Home's rows start from it), e.g. a show with one season started.
+    const kept = statuses.has("in_progress") ? "in_progress" : [...statuses].find((s) => s !== "dropped");
     return { ...entry, status: kept ?? "dropped" };
   });
 }

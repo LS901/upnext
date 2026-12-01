@@ -1,3 +1,4 @@
+import { formatDuration } from "@/lib/format/duration";
 import type { SeasonDetails } from "@/lib/providers/types";
 
 /** "Season 2", or "Specials" for season 0. */
@@ -22,4 +23,14 @@ export function seasonDetails(season: Pick<SeasonDetails, "episodeCount" | "airD
 /** "Season 2 · 8 episodes · 2022", or "Specials · …" for season 0. */
 export function seasonLabel(season: Pick<SeasonDetails, "number" | "episodeCount" | "airDate">): string {
   return [seasonName(season.number), ...seasonDetails(season)].join(" · ");
+}
+
+/**
+ * A tracked season's details line, as My library's season rows read it:
+ * "8 episodes · 2022 · Time to finish: 6 h 40 min". Never a synopsis (INV-004).
+ */
+export function seasonFacts(
+  season: Pick<SeasonDetails, "episodeCount" | "airDate"> & { runtimeMinutes: number | null },
+): string[] {
+  return [...seasonDetails(season), `Time to finish: ${formatDuration(season.runtimeMinutes)}`];
 }

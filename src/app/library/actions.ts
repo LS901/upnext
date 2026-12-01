@@ -9,6 +9,7 @@ import { setBookExclusions as saveBookExclusions, setSeasonExclusions as saveSea
 import { NOTE_MAX, saveEntryNote } from "@/lib/library/notes";
 import { deleteEntry, playEntryAgain, setEntryStatus } from "@/lib/library/queries";
 import { isEntryStatus } from "@/lib/library/status";
+import { safeReturnTo } from "@/lib/library/return-to";
 import { placeInUpNext } from "@/lib/library/up-next";
 import { HIDDEN_COOKIE, hiddenFromShown } from "@/lib/library/up-next-order";
 import { createClient } from "@/lib/supabase/server";
@@ -39,6 +40,29 @@ export async function removeEntry(formData: FormData) {
   if (!user) redirect("/login");
 
   await deleteEntry(await createClient(), user.id, entryId);
+  const returnTo = safeReturnTo(text(formData, "returnTo"));
+  if (returnTo) redirect(returnTo);
+  refresh();
+}
+
+const RETAG_TYPES = ["movie", "show", "game", "book", "other"] as const;
+
+/**
+ * Changes the type of one of the user's own entries (a manual item). The
+ * database does it in one step and keeps the note, status, play count and list
+ * places; it refuses an item the user doesn't own.
+ */
+export async function retagEntry(formData: FormData) {
+  const itemId = text(formData, "itemId");
+  const mediaType = text(formData, "mediaType");
+  const type = RETAG_TYPES.find((t) => t === mediaType);
+  if (!UUID.test(itemId) || !type) throw new Error("Not a type change that can be made.");
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const { error } = await (await createClient()).rpc("retag_manual_item", { p_item_id: itemId, p_media_type: type });
+  if (error) throw new Error(`Couldn't change the type: ${error.message}`, { cause: error });
   refresh();
 }
 

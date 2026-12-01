@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"library_entries": {
                   Row: {
-                    "book_version": Database["public"]['Enums']["book_version"] | null,"created_at": string,"finished_at": string | null,"id": string,"item_id": string | null,"item_media_type": Database["public"]['Enums']["media_type"] | null,"play_count": number,"season_id": string | null,"status": Database["public"]['Enums']["entry_status"],"up_next_position": number | null,"updated_at": string,"user_id": string
+                    "book_version": Database["public"]['Enums']["book_version"] | null,"created_at": string,"finished_at": string | null,"id": string,"item_id": string | null,"item_media_type": Database["public"]['Enums']["media_type"] | null,"play_count": number,"season_id": string | null,"started_at": string | null,"status": Database["public"]['Enums']["entry_status"],"up_next_position": number | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "book_version"?: Database["public"]['Enums']["book_version"] | null,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"item_id"?: string | null,"item_media_type"?: Database["public"]['Enums']["media_type"] | null,"play_count"?: number,"season_id"?: string | null,"status"?: Database["public"]['Enums']["entry_status"],"up_next_position"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "book_version"?: Database["public"]['Enums']["book_version"] | null,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"item_id"?: string | null,"item_media_type"?: Database["public"]['Enums']["media_type"] | null,"play_count"?: number,"season_id"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["entry_status"],"up_next_position"?: number | null,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "book_version"?: Database["public"]['Enums']["book_version"] | null,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"item_id"?: string | null,"item_media_type"?: Database["public"]['Enums']["media_type"] | null,"play_count"?: number,"season_id"?: string | null,"status"?: Database["public"]['Enums']["entry_status"],"up_next_position"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "book_version"?: Database["public"]['Enums']["book_version"] | null,"created_at"?: string,"finished_at"?: string | null,"id"?: string,"item_id"?: string | null,"item_media_type"?: Database["public"]['Enums']["media_type"] | null,"play_count"?: number,"season_id"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["entry_status"],"up_next_position"?: number | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -239,6 +239,9 @@ isOneToOne: false
           Functions: {
             "backfill_up_next":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"retag_manual_item":
+{ Args: { "p_item_id": string,"p_media_type": Database["public"]['Enums']["media_type"] }; Returns: undefined
                            },
 "set_up_next_order":
 { Args: { "entry_ids": (string)[] }; Returns: number

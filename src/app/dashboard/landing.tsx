@@ -10,7 +10,7 @@ const POINTS = [
 /** What a signed-out visitor sees at `/`. It reads no data and calls no provider. */
 export function Landing() {
   return (
-    <div className="flex flex-1 flex-col justify-center">
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center">
       <h1 className="text-4xl font-semibold tracking-tight">upnext</h1>
       <p className="mt-4 text-lg text-muted-foreground">{PITCH}</p>
       <ul className="mt-8 flex flex-col gap-4">

@@ -1,6 +1,6 @@
 ---
 name: domain
-description: Domain reference for upnext, a backlog and tracker for movies, TV shows, games, books and your own Other entries - library entries and statuses (Up next, in progress, finished, paused, dropped), season progress for TV, book versions (print and audiobook) and series progress, Other (your own entries), play counts, type tabs, time to finish and time to beat, metadata from TMDB, IGDB and Hardcover, genre recommendations and pins, public profiles, privacy and lists, notes, spoilers, and the invariants that must never be broken. Load it for domain questions, designs, tickets and reviews, and for any change that touches a user's library, visibility, metadata imports, secrets or personal data.
+description: Domain reference for upnext, a backlog and tracker for movies, TV shows, games, books and your own entries (typed, with Other as the fallback) - library entries and statuses (Up next, in progress, finished, paused, dropped), season progress for TV, book versions (print and audiobook) and series progress, own entries and retagging, the item panel, the home dashboard and the poster-grid library, started and finished dates, play counts, type tabs, time to finish and time to beat, metadata from TMDB, IGDB and Hardcover, genre recommendations and pins, public profiles, privacy and lists, notes, spoilers, and the invariants that must never be broken. Load it for domain questions, designs, tickets and reviews, and for any change that touches a user's library, visibility, metadata imports, secrets or personal data.
 ---
 
 # domain

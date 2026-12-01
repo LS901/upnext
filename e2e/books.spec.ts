@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient } from "./local-supabase";
+import { closeDialog, entry, openTile, tile } from "./library-helpers";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 // The stub provider server (e2e/stub-providers.ts) that playwright.config.ts starts.
@@ -184,7 +185,7 @@ test("a slow Hardcover times out with its notice while TMDB and IGDB results sti
   await expect(result(page, "The Lantern Tide")).toHaveCount(0);
 });
 
-test("print and audiobook queue under Books, and a started book sits under its series", async ({ page }) => {
+test("print and audiobook are one tile, and a started book sits under its series", async ({ page }) => {
   await page.goto("/search");
   await search(page, unique("Glasswing"));
   const glass = result(page, "Glasswing Signal");
@@ -194,52 +195,59 @@ test("print and audiobook queue under Books, and a started book sits under its s
   await expect(glass.getByRole("button", { name: "Audiobook in your library" })).toBeDisabled(SLOW);
 
   await page.goto("/library");
-  await expect(page.getByRole("group", { name: "Show" }).getByRole("checkbox", { name: /^Books \(\d+\)$/ })).toBeChecked();
-  // Both versions are in the Books queue under the book's own title; nothing joins Movies.
-  const books = page.getByRole("list", { name: "Books up next", exact: true });
-  const queued = books
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("heading", { level: 4, name: "Glasswing Signal", exact: true }) });
-  await expect(queued).toHaveCount(2);
-  await expect(queued.nth(0)).toContainText("Book · 288 pages · Hardcover rating 4.0/5 (56)");
-  await expect(queued.nth(1)).toContainText("Audiobook · 8 h 20 min · Narrated by Invented Voice");
-  await expect(queued.filter({ hasText: "Audiobook" })).toHaveCount(1);
-  await expect(page.getByRole("region", { name: "Movies", exact: true })).toContainText("Nothing up next.");
+  // Both versions are one tile under the book's own title, labelled with what it holds.
+  await expect(tile(page, "Glasswing Signal")).toHaveCount(1);
+  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal Print and audiobook Up next");
+  const dialog = await openTile(page, "Glasswing Signal");
+  await expect(dialog).toContainText("Book");
+  await expect(dialog).toContainText("288 pages");
+  await expect(dialog).toContainText("8 h 20 min");
+  await expect(dialog).toContainText("Hardcover rating 4.0/5 (56)");
+  await expect(entry(dialog, "Print")).toContainText("Up next");
+  await expect(entry(dialog, "Audiobook")).toContainText("Up next");
+  // Narrator on the audiobook's own section only (the row line it replaces: "Audiobook · 8 h 20 min · Narrated by Invented Voice").
+  await expect(entry(dialog, "Audiobook")).toContainText("Narrated by Invented Voice");
+  await expect(entry(dialog, "Print")).not.toContainText("Narrated by");
+  // The lengths sit in the header stats: pages for print, hours for audio.
+  await expect(dialog.locator("dd", { hasText: "288 pages" })).toContainText("8 h 20 min");
 
-  // Start the print book: it moves under its series in In progress.
-  await queued.nth(0).getByRole("button", { name: "Start" }).click();
-  const series = (status: string) =>
-    page
-      .getByRole("region", { name: status, exact: true })
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("heading", { level: 3, name: "The Glasswing Cycle", exact: true }) });
-  await expect(series("In progress")).toContainText(/The Glasswing Cycle\s*Series · 0 of 4 read/);
-  await expect(series("In progress").getByRole("heading", { level: 4, name: "#2 Glasswing Signal", exact: true })).toBeVisible();
-  await expect(series("In progress")).toContainText("Book · 288 pages");
-  await expect(queued).toHaveCount(1);
-  await expect(queued).toContainText("Audiobook");
+  // Start the print book: the panel shows it under its series.
+  await entry(dialog, "Print").getByRole("button", { name: "Start", exact: true }).click();
+  await expect(entry(dialog, "Print")).toContainText("In progress");
+  await expect(dialog).toContainText("0 of 4 read");
+  // The series is named with its progress.
+  await expect(dialog.getByRole("definition").filter({ hasText: "The Glasswing Cycle · 0 of 4 read" })).toBeVisible();
+  await expect(entry(dialog, "Audiobook")).toContainText("Up next");
 
-  // Finishing the audiobook counts the book as read, in every status's series row.
-  await queued.getByRole("combobox", { name: "Status" }).selectOption("finished");
-  await expect(series("Finished")).toContainText(/The Glasswing Cycle\s*Series · 1 of 4 read/);
-  await expect(series("Finished")).toContainText("Audiobook · 8 h 20 min");
-  await expect(series("In progress")).toContainText("Series · 1 of 4 read");
-  await expect(queued).toHaveCount(0);
+  // Finishing the audiobook counts the book as read.
+  await entry(dialog, "Audiobook").getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(entry(dialog, "Audiobook")).toContainText("Finished");
+  await expect(dialog).toContainText("1 of 4 read");
+  await closeDialog(page);
+  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal Print and audiobook In progress");
+  // Nothing joins Movies: the book is under Books only.
+  await page.goto("/library?type=movie");
+  await expect(tile(page, "Glasswing Signal")).toHaveCount(0);
+  await page.goto("/library?type=book");
+  await expect(tile(page, "Glasswing Signal")).toHaveCount(1);
+  await page.goto("/library");
 
   // Progress: leave the book out of the count (the series' total drops by one,
   // and with it the book's read), then put it back. A repeat save changes nothing.
-  const finishedSeries = series("Finished");
-  await finishedSeries.getByText("Progress", { exact: true }).click();
-  const box = finishedSeries.getByRole("checkbox", { name: /Count this book.*#2 Glasswing Signal/ });
+  const inDialog = await openTile(page, "Glasswing Signal");
+  await inDialog.locator("summary", { hasText: /^Progress$/ }).click();
+  const box = inDialog.getByRole("checkbox", { name: /Count this book.*#2 Glasswing Signal/ });
+  // The series position shows in the Progress list's label ("#2 Glasswing Signal").
   await expect(box).toBeChecked();
   await box.uncheck();
-  await finishedSeries.getByRole("button", { name: "Save" }).click();
-  await expect(finishedSeries).toContainText("Series · 0 of 3 read");
+  await inDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(inDialog).toContainText("0 of 3 read");
+  // The full page, after a reload.
   await page.reload();
-  await expect(series("Finished")).toContainText("Series · 0 of 3 read");
-  await series("Finished").getByText("Progress", { exact: true }).click();
-  await expect(series("Finished").getByRole("checkbox", { name: /#2 Glasswing Signal/ })).not.toBeChecked();
-  await series("Finished").getByRole("checkbox", { name: /#2 Glasswing Signal/ }).check();
-  await series("Finished").getByRole("button", { name: "Save" }).click();
-  await expect(series("Finished")).toContainText("Series · 1 of 4 read");
+  await expect(page.getByText("0 of 3 read")).toBeVisible();
+  await page.locator("summary", { hasText: /^Progress$/ }).click();
+  await expect(page.getByRole("checkbox", { name: /#2 Glasswing Signal/ })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: /#2 Glasswing Signal/ }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("1 of 4 read")).toBeVisible();
 });

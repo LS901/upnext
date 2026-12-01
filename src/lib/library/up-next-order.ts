@@ -15,8 +15,8 @@ export type Direction = "up" | "down" | "top";
 
 /**
  * Movies, games and books queue by their type (a book's print and audio
- * entries share Books); a season queues as TV. (The column's type allows
- * "show", but the schema never lets an item entry be a show.)
+ * entries share Books); a season queues as TV, and so does a user's own TV
+ * item (an item entry typed "show", which only a manual item can be).
  */
 export function queueOf(entry: { item_media_type: QueueType | null; season_id: string | null }): QueueType {
   if (entry.season_id) return "show";

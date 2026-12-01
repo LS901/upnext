@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MAX_ROWS, pickRows, rowsFor, rowTitle, type GenreEntry } from "./genres";
+import { MAX_ROWS, pickRows, rowsFor, rowsForDashboard, rowTitle, type GenreEntry } from "./genres";
 
 const e = (mediaType: GenreEntry["mediaType"], genres: string[], status: GenreEntry["status"] = "backlog"): GenreEntry => ({
   mediaType,
@@ -125,4 +125,77 @@ test("rowsFor: hidden types get no rows, and a book pin counts only while it is 
     { mediaType: "game", genre: "Puzzle" },
   ]);
   expect(rowsFor(library, pins, ["game", "book"])).toEqual([{ mediaType: "movie", genre: "Horror" }]);
+});
+
+test("rowsForDashboard puts In progress genres after pins", () => {
+  const library = [
+    e("movie", ["Horror"]),
+    e("movie", ["Horror"]),
+    e("movie", ["Horror", "Comedy"]),
+    e("game", ["Puzzle"]),
+    e("game", ["Racing"], "in_progress"),
+    e("movie", ["Drama"], "in_progress"),
+    e("movie", ["Drama", "Western"], "in_progress"),
+  ];
+  const pins = [{ mediaType: "show" as const, genre: "Comedy" }];
+  // The pin, then In progress genres by count (Drama twice), then pickRows' order.
+  expect(rowsForDashboard(library, pins, "all")).toEqual([
+    { mediaType: "show", genre: "Comedy" },
+    { mediaType: "movie", genre: "Drama" },
+    { mediaType: "game", genre: "Racing" },
+  ]);
+  // Without a pin, the third place goes to the next In progress genre, ahead of the library's top genre.
+  expect(rowsForDashboard(library, [], "all")).toEqual([
+    { mediaType: "movie", genre: "Drama" },
+    { mediaType: "game", genre: "Racing" },
+    { mediaType: "movie", genre: "Western" },
+  ]);
+  // A genre both pinned and In progress shows once.
+  expect(rowsForDashboard(library, [{ mediaType: "movie", genre: "Drama" }], "movie")).toEqual([
+    { mediaType: "movie", genre: "Drama" },
+    { mediaType: "movie", genre: "Western" },
+  ]);
+});
+
+test("a type tab keeps only its type, at most 2", () => {
+  const library = [e("movie", ["Horror", "Comedy", "Drama"]), e("game", ["Puzzle"], "in_progress"), e("book", ["Fantasy"])];
+  const pins = [{ mediaType: "game" as const, genre: "Strategy" }];
+  expect(rowsForDashboard(library, pins, "movie")).toEqual([
+    { mediaType: "movie", genre: "Comedy" },
+    { mediaType: "movie", genre: "Drama" },
+  ]);
+  expect(rowsForDashboard(library, pins, "game")).toEqual([
+    { mediaType: "game", genre: "Strategy" },
+    { mediaType: "game", genre: "Puzzle" },
+  ]);
+  expect(rowsForDashboard(library, pins, "show")).toEqual([]);
+});
+
+test("All is at most 3", () => {
+  const library = [e("movie", ["Horror", "Comedy"]), e("game", ["Puzzle", "Racing"]), e("book", ["Fantasy"]), e("show", ["Drama"])];
+  expect(rowsForDashboard(library, [{ mediaType: "game", genre: "Strategy" }], "all")).toEqual([
+    { mediaType: "game", genre: "Strategy" },
+    { mediaType: "movie", genre: "Comedy" },
+    { mediaType: "show", genre: "Drama" },
+  ]);
+});
+
+test("the other tab has no rows", () => {
+  const library = [e("movie", ["Horror"], "in_progress"), e("other", ["Made up"], "in_progress")];
+  expect(rowsForDashboard(library, [{ mediaType: "movie", genre: "Horror" }], "other")).toEqual([]);
+  // Other never feeds a row on All either.
+  expect(rowsForDashboard([e("other", ["Made up"], "in_progress")], [], "all")).toEqual([]);
+});
+
+test("a book pin not among the user's book genres is dropped", () => {
+  const library = [e("book", ["Fantasy"]), e("movie", ["Horror"])];
+  const pins = [
+    { mediaType: "book" as const, genre: "my secret words" },
+    { mediaType: "book" as const, genre: "Fantasy" },
+  ];
+  expect(rowsForDashboard(library, pins, "book")).toEqual([{ mediaType: "book", genre: "Fantasy" }]);
+  expect(rowsForDashboard(library, pins, "all")).toEqual([
+    { mediaType: "book", genre: "Fantasy" },
+    { mediaType: "movie", genre: "Horror" },
+  ]);
 });

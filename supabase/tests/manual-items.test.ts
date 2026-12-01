@@ -155,7 +155,6 @@ describe("manual items (Other)", () => {
     const attempts = [
       { provider: "tmdb", media_type: "movie", owner_id: null },
       { provider: "tmdb", media_type: "movie", owner_id: owner.id },
-      { provider: "manual", media_type: "movie", owner_id: owner.id },
       { provider: "manual", media_type: "other", owner_id: null },
     ] as const;
     for (const a of attempts) {
@@ -173,8 +172,7 @@ describe("manual items (Other)", () => {
     const base = { title: "Invented Tied", provider_id: randomUUID() };
     const a = await admin.from("items").insert({ ...base, provider: "tmdb", media_type: "movie", owner_id: owner.id });
     expect(a.error).not.toBeNull();
-    const b = await admin.from("items").insert({ ...base, provider: "manual", media_type: "movie", owner_id: owner.id });
-    expect(b.error).not.toBeNull();
+    // A manual item may now be any type (typed own entries), so "manual and movie" is allowed.
     const c = await admin.from("items").insert({ ...base, provider: "manual", media_type: "other", owner_id: null });
     expect(c.error).not.toBeNull();
     const d = await admin.from("items").insert({ ...base, provider: "tmdb", media_type: "other" });

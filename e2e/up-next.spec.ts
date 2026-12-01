@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { expect, test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { hydrated } from "./library-helpers";
 import { adminClient } from "./local-supabase";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
@@ -7,6 +8,8 @@ import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 // holding everything not started (owner said, 2026-11-27). The catalogue rows and
 // entries are made directly in the database for a fresh user, so these tests need
 // no provider calls; every title is invented and unique to this file.
+// Reordering lives on Home: a type tab (`/?type={type}`) holds that type's whole
+// queue; All (`/`) has the top of each queue and the Show boxes.
 
 const APP = "http://localhost:3100";
 
@@ -67,7 +70,7 @@ async function seedBacklog(userId: string) {
   if (entriesError) throw entriesError;
 }
 
-/** A status group, such as "In progress". */
+/** A region of Home, such as "In progress" (the spotlight). */
 const group = (page: Page, status: string) => page.getByRole("region", { name: status, exact: true });
 
 /** One type's queue, such as "Movies". */
@@ -77,7 +80,7 @@ const queue = (page: Page, label: string) => page.getByRole("list", { name: `${l
 const queued = (list: Locator, title: string) =>
   list.getByRole("listitem").filter({ has: list.page().getByRole("heading", { level: 4, name: title, exact: true }) });
 
-/** A movie, game or show row in a status group. */
+/** A card in the In progress spotlight. */
 const row = (scope: Locator, title: string) =>
   scope.getByRole("listitem").filter({ has: scope.page().getByRole("heading", { level: 3, name: title, exact: true }) });
 
@@ -96,17 +99,19 @@ async function dragKey(page: Page, key: string, announcement: string) {
 }
 
 test("each type gets its own queue, in the order you set", async ({ page }) => {
-  await page.goto("/library");
-
   // Added means queued: each lands at the bottom of its own type's queue, never
   // another's, in the order it was added.
-  const movies = queue(page, "Movies");
-  await expect(titles(movies)).toHaveText(MOVIES);
+  await page.goto("/?type=game");
   await expect(titles(queue(page, "Games"))).toHaveText([GAME]);
+  await page.goto("/?type=show");
   await expect(titles(queue(page, "TV"))).toHaveText([`${SHOW} · Season 1`, `${SHOW} · Season 2`]);
   // The heading names the season, so the line below it doesn't repeat it.
   await expect(queue(page, "TV")).toContainText("6 episodes");
   await expect(queue(page, "TV")).not.toContainText("Season 1 · 6 episodes");
+
+  await page.goto("/?type=movie");
+  const movies = queue(page, "Movies");
+  await expect(titles(movies)).toHaveText(MOVIES);
   // There's no separate Backlog, and nothing to add to or take off Up next.
   await expect(page.getByRole("heading", { name: "Backlog" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add to Up next" })).toHaveCount(0);
@@ -161,11 +166,13 @@ test("each type gets its own queue, in the order you set", async ({ page }) => {
   // Saved, not just shown: a reload keeps the order, and the other queues never moved.
   await page.reload();
   await expect(titles(queue(page, "Movies"))).toHaveText([lantern, moss, kite]);
+  await page.goto("/?type=game");
   await expect(titles(queue(page, "Games"))).toHaveText([GAME]);
 });
 
 test("a hidden queue stays hidden until you show it again", async ({ page }) => {
-  await page.goto("/library");
+  // The Show boxes are on Home's All tab.
+  await page.goto("/");
   const show = page.getByRole("group", { name: "Show" });
   await show.getByRole("checkbox", { name: "Games" }).uncheck();
   await expect(queue(page, "Games")).toHaveCount(0);
@@ -181,7 +188,7 @@ test("a hidden queue stays hidden until you show it again", async ({ page }) => 
 });
 
 test("Start and Remove take an entry off its queue", async ({ page }) => {
-  await page.goto("/library");
+  await page.goto("/?type=movie");
   const movies = queue(page, "Movies");
   const [kite, lantern, moss] = MOVIES;
   await expect(titles(movies)).toHaveText([lantern, moss, kite]);
@@ -193,8 +200,12 @@ test("Start and Remove take an entry off its queue", async ({ page }) => {
   // Only Backlog entries can be queued.
   await expect(playing.getByRole("button", { name: "Add to Up next" })).toHaveCount(0);
 
-  // Remove takes it out of the library.
-  await queued(movies, moss).getByRole("button", { name: "Remove", exact: true }).click();
+  // Remove takes it out of the library. It lives in the entry's panel, which the row's title opens.
+  await queued(movies, moss).getByRole("link", { name: moss, exact: true }).click();
+  await page.getByRole("link", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page).toHaveURL(/\/library\?type=movie$/);
+  await page.goto("/?type=movie");
   await expect(titles(movies)).toHaveText([kite]);
   await expect(page.getByRole("heading", { name: moss, exact: true })).toHaveCount(0);
 
@@ -202,8 +213,16 @@ test("Start and Remove take an entry off its queue", async ({ page }) => {
   // clicked away from, isn't pulled back when the queue changes.
   const kiteToTop = queued(movies, kite).getByRole("button", { name: "Move to top" });
   await kiteToTop.focus();
-  await page.getByRole("heading", { level: 1, name: "My library" }).click();
-  await playing.getByRole("combobox", { name: "Status" }).selectOption("Up next");
+  await page.getByRole("heading", { level: 1, name: "Home" }).click();
+  // Back to Up next, from the entry's panel opened over Home.
+  const card = playing.getByRole("link", { name: lantern, exact: true });
+  await hydrated(card);
+  await card.click();
+  const dialog = page.getByRole("dialog", { name: lantern });
+  await dialog.getByRole("button", { name: "Back to Up next" }).click();
+  await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(titles(movies)).toHaveText([kite, lantern]);
   await expect(kiteToTop).not.toBeFocused();
 });

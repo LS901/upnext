@@ -35,7 +35,9 @@ async function loadQueue(supabase: Client, userId: string, type: QueueType): Pro
       .select("id, up_next_position")
       .eq("user_id", userId)
       .not("up_next_position", "is", null);
-    const ofType = type === "show" ? queued.not("season_id", "is", null) : queued.eq("item_media_type", type);
+    // The TV queue is the seasons plus the user's own TV items, as in the database.
+    const ofType =
+      type === "show" ? queued.or("season_id.not.is.null,item_media_type.eq.show") : queued.eq("item_media_type", type);
     return ofType.order("up_next_position").order("id").range(from, to);
   });
   return rows.map((r) => ({ id: r.id, position: r.up_next_position! }));

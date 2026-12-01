@@ -189,6 +189,16 @@ function OwnEntryForm({ state, error }: { state: SearchState; error: "title" | "
           <input id="own-title" type="text" name="title" required autoComplete="off" className={field} />
         </div>
         <div className="flex flex-col gap-1 text-sm">
+          <label htmlFor="own-type">Type</label>
+          <select id="own-type" name="mediaType" defaultValue="other" className={field}>
+            <option value="movie">Movie</option>
+            <option value="show">TV</option>
+            <option value="game">Game</option>
+            <option value="book">Book</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
           <label htmlFor="own-length">Length (optional)</label>
           <input
             id="own-length"
