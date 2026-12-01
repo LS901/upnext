@@ -44,9 +44,11 @@ export const READ_ONLY: RowControls = { entry: (entry) => <StatusChip status={en
 const audioName = (row: ItemRow) => (row.version === "audio" ? `${row.title} · Audiobook` : row.title);
 
 export function itemMeta(item: ItemRow): string {
+  // An own entry (any type) has no time and no score: its label, then the length the user typed.
+  if (item.providerName === "manual" || item.mediaType === "other") {
+    return item.lengthNote ? `${TYPE_LABELS[item.mediaType]} · ${item.lengthNote}` : TYPE_LABELS[item.mediaType];
+  }
   if (item.mediaType === "book") return bookMeta(item);
-  // Other has no time, no score: its label, then the length the user typed.
-  if (item.mediaType === "other") return item.lengthNote ? `${TYPE_LABELS.other} · ${item.lengthNote}` : TYPE_LABELS.other;
   const time =
     item.mediaType === "game"
       ? `Time to beat: ${formatDuration(item.minutes)} (story)`
