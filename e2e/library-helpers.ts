@@ -5,8 +5,8 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The My library grid. */
 export const grid = (page: Page) => page.getByRole("list", { name: "Library", exact: true });
 
-/** A tile's link: its name is the title, then the caption and status ("Title, 3 seasons, In progress"). */
-export const tile = (page: Page, title: string) => grid(page).getByRole("link", { name: new RegExp(`^${escape(title)}, `) });
+/** A tile's link: its name is the title, then the caption and status, space-separated, as its text reads ("Title 3 seasons In progress"). */
+export const tile = (page: Page, title: string) => grid(page).getByRole("link", { name: new RegExp(`^${escape(title)}(?: |$)`) });
 
 /** Waits until React has attached to an element, so a click on a link is the client's (the dialog), not a page load. */
 export async function hydrated(element: Locator) {

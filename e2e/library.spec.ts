@@ -99,8 +99,8 @@ test("add a movie and two seasons, then finish a season", async ({ page }) => {
   // One tile per item, by title; no queue and no status group on the page any more.
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
   await expect(grid(page).getByRole("listitem")).toHaveCount(2);
-  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName("Harbour of Glass, 2 seasons, Up next");
-  await expect(tile(page, "Kestrel Morning")).toHaveAccessibleName("Kestrel Morning, Up next");
+  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName("Harbour of Glass 2 seasons Up next");
+  await expect(tile(page, "Kestrel Morning")).toHaveAccessibleName("Kestrel Morning Up next");
 
   // The movie's panel carries what its row did.
   let dialog = await openTile(page, "Kestrel Morning");
@@ -124,7 +124,7 @@ test("add a movie and two seasons, then finish a season", async ({ page }) => {
   await expect(entry(dialog, "Season 2")).toContainText("Up next");
   await closeDialog(page);
   // The tile follows its most active season: season 2 is still up next.
-  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName("Harbour of Glass, 2 seasons, Up next");
+  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName("Harbour of Glass 2 seasons Up next");
 
   // It sticks after a reload.
   await page.reload();
@@ -206,7 +206,7 @@ test("a game shows its time to beat, and Remove takes it out", async ({ page, ac
   await expect(dialog.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await closeDialog(page);
   await expect(grid(page).getByRole("listitem").first()).toContainText("In progress");
-  await expect(tile(page, "Clockwork Lighthouse")).toHaveAccessibleName("Clockwork Lighthouse, In progress");
+  await expect(tile(page, "Clockwork Lighthouse")).toHaveAccessibleName("Clockwork Lighthouse In progress");
 
   dialog = await openTile(page, "Clockwork Lighthouse");
   await dialog.getByRole("link", { name: "Remove", exact: true }).click();
@@ -236,7 +236,7 @@ test("a show with only specials has a panel with no progress and no score", asyn
   await expect(page).toHaveURL("/search?added=1");
 
   await page.goto("/library");
-  await expect(tile(page, "Saltmarsh Specials")).toHaveAccessibleName("Saltmarsh Specials, Specials, Up next");
+  await expect(tile(page, "Saltmarsh Specials")).toHaveAccessibleName("Saltmarsh Specials Specials Up next");
   const dialog = await openTile(page, "Saltmarsh Specials");
   await expect(dialog).toContainText("No score");
   await expect(dialog.getByRole("progressbar")).toHaveCount(0);
@@ -248,7 +248,7 @@ test("a show with only specials has a panel with no progress and no score", asyn
   await expect(dialog.getByRole("progressbar")).toHaveCount(0);
   await expect(dialog).not.toContainText("0 of 0");
   await closeDialog(page);
-  await expect(tile(page, "Saltmarsh Specials")).toHaveAccessibleName("Saltmarsh Specials, Specials, Paused");
+  await expect(tile(page, "Saltmarsh Specials")).toHaveAccessibleName("Saltmarsh Specials Specials Paused");
 });
 
 test("a double-click on Remove removes the entry once, with no error page", async ({ page, account }) => {
@@ -272,7 +272,7 @@ test("a double-click on Remove removes the entry once, with no error page", asyn
   await expect(page.getByText("Something went wrong")).toHaveCount(0);
   await expect(page.getByText(/This page couldn.t load|Application error/)).toHaveCount(0); // Next's default
   // The show keeps its other seasons.
-  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName(/^Harbour of Glass, 2 seasons, /);
+  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName(/^Harbour of Glass 2 seasons /);
 
   const admin = adminClient();
   const { data: show } = await admin
@@ -379,15 +379,15 @@ test("the grid lists In progress first with its label", async ({ page, account }
   await page.goto("/library");
   const first = page.getByRole("list", { name: "Library" }).getByRole("listitem").first();
   await expect(first).toContainText("In progress");
-  await expect(first.getByRole("link")).toHaveAccessibleName(`${title}, In progress`);
+  await expect(first.getByRole("link")).toHaveAccessibleName(`${title} In progress`);
   await expect(first.getByRole("link")).toHaveAttribute("href", `/library/item/${item.id}`);
 });
 
 test("a show is one tile however many seasons", async ({ page }) => {
   // Harbour of Glass has seasons 1 and 2 in the library by now (season 3 was added and removed).
   await page.goto("/library");
-  await expect(grid(page).getByRole("link", { name: /^Harbour of Glass, / })).toHaveCount(1);
-  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName(/^Harbour of Glass, 2 seasons, /);
+  await expect(grid(page).getByRole("link", { name: /^Harbour of Glass / })).toHaveCount(1);
+  await expect(tile(page, "Harbour of Glass")).toHaveAccessibleName(/^Harbour of Glass 2 seasons /);
   // And one panel lists every season.
   const dialog = await openTile(page, "Harbour of Glass");
   await expect(dialog.getByRole("heading", { level: 2, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 2"]);

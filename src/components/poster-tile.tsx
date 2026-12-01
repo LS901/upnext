@@ -9,16 +9,15 @@ import { cn } from "@/lib/utils";
 /**
  * One poster in a grid, as a link to `href`. In progress tiles carry a 2px
  * ring and the words "In progress"; every other status is a chip, so status
- * is never colour alone. The link's name is the title, the caption (when
- * there is one) and the status text.
+ * is never colour alone. The link's name is its own text: the title, the caption (when
+ * there is one) and the status text. It carries no aria-label, because a label
+ * that differs from the visible text fails WCAG 2.5.3 (Label in Name).
  */
 export function PosterTile({ tile, href }: { tile: LibraryTile; href: string }) {
   const status = STATUS_LABELS[tile.status];
-  const label = [tile.title, tile.caption, status].filter(Boolean).join(", ");
   return (
     <Link
       href={href}
-      aria-label={label}
       className="group flex min-w-0 flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <span className={cn("block rounded-md", tile.inProgress && "ring-2 ring-primary ring-offset-2 ring-offset-background")}>

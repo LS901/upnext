@@ -1,4 +1,4 @@
-Last reviewed: 2026-11-28
+Last reviewed: 2026-12-01
 
 Sources: owner interview and follow-up, 2026-11-26 (Lewis); owner answers, 2026-11-26 (library-wide private switch stays, INV-009 confirmed); row-level security in `supabase/migrations/` (libraries, exclusions, notes, lists), `supabase/migrations/20261128140000_lists.sql` and the owner-queue build, 2026-11-28 (profiles, lists, notes, the privacy switch; spoiler handling still has no code).
 
@@ -17,7 +17,7 @@ Sources: owner interview and follow-up, 2026-11-26 (Lewis); owner answers, 2026-
 
 - **Public profile** (`/u/{username}`): anyone, signed in or not, sees the username, the library read-only (status chips, tabs by type, In progress, the Up next queues, the other statuses; no buttons, forms, notes or play-again) and the owner's public lists. It never shows an email (INV-009) or a note. A **private library and an unknown username give the same answer**, "This library is private or doesn't exist.", with the same status, even to the owner while the library is private (ruling). The header's username links to the user's own profile.
 - **Lists** (`/lists`, signed in): create a list (a name of 1 to 80 characters; a longer or empty name is refused with `Give the list a name of up to 80 characters.`), rename it, make it private or public, delete it (after ticking a confirmation) and see its count. A list holds the owner's own library entries in the order they were added; an entry is added from **Add to list** on My library and removed from the list's page. Deleting an entry removes it from every list, and the list stays. A list's page (`/lists/{id}`) shows its entries in order, with Remove for the owner and "A list by {username}" for others. A private list, a public list in a private library, an unknown id and a malformed id all read "This list is private or doesn't exist.".
-- **Notes** are written from a **Note** disclosure on each My library entry (up to 2,000 characters; saving an empty note deletes it). Nobody but the owner ever reads one: not on the profile, not on a list, not through the API (INV-002).
+- **Notes** are written from the **Note** field in an item's panel (up to 2,000 characters; saving an empty note deletes it). Nobody but the owner ever reads one: not on the profile, not on a list, not through the API (INV-002).
 - **Settings** (`/settings`, signed in): the **username** (3 to 30 lowercase letters, numbers and hyphens, so never an email; a taken name is refused), the privacy switch and the genre pins (`metadata.md`). Genre pins are private to their owner even in a public library.
 - **Spoilers on a profile:** a public profile shows only titles, statuses and counts, so INV-004 still holds (no synopses are shown anywhere).
 

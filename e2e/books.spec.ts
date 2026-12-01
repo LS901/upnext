@@ -197,7 +197,7 @@ test("print and audiobook are one tile, and a started book sits under its series
   await page.goto("/library");
   // Both versions are one tile under the book's own title, labelled with what it holds.
   await expect(tile(page, "Glasswing Signal")).toHaveCount(1);
-  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal, Print and audiobook, Up next");
+  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal Print and audiobook Up next");
   const dialog = await openTile(page, "Glasswing Signal");
   await expect(dialog).toContainText("Book");
   await expect(dialog).toContainText("288 pages");
@@ -205,7 +205,7 @@ test("print and audiobook are one tile, and a started book sits under its series
   await expect(dialog).toContainText("Hardcover rating 4.0/5 (56)");
   await expect(entry(dialog, "Print")).toContainText("Up next");
   await expect(entry(dialog, "Audiobook")).toContainText("Up next");
-  // Narrator on the audiobook's own section only (the row line it replaces: "Audiobook · 8 h 20 min · Narrated by Invented Voice").
+  // Narrator on the audiobook's own section only (the row line it replaces: "Audiobook Â· 8 h 20 min Â· Narrated by Invented Voice").
   await expect(entry(dialog, "Audiobook")).toContainText("Narrated by Invented Voice");
   await expect(entry(dialog, "Print")).not.toContainText("Narrated by");
   // The lengths sit in the header stats: pages for print, hours for audio.
@@ -222,7 +222,7 @@ test("print and audiobook are one tile, and a started book sits under its series
   await expect(entry(dialog, "Audiobook")).toContainText("Finished");
   await expect(dialog).toContainText("1 of 4 read");
   await closeDialog(page);
-  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal, Print and audiobook, In progress");
+  await expect(tile(page, "Glasswing Signal")).toHaveAccessibleName("Glasswing Signal Print and audiobook In progress");
   // Nothing joins Movies: the book is under Books only.
   await page.goto("/library?type=movie");
   await expect(tile(page, "Glasswing Signal")).toHaveCount(0);

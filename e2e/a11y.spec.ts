@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { adminClient } from "./local-supabase";
+import { closeDialog, grid, openTile, tile } from "./library-helpers";
 import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 // An axe scan of every main page at phone and desktop width, plus two checks
@@ -47,10 +48,15 @@ const SHOW = "Thistle Gantry";
 const BUSY = "Larch Meridian";
 const FUTURE_MOVIE = "Opal Causeway";
 const FINISHED = "Sedge Almanac";
+// 120 characters or more, in progress, so it shows in the spotlight, the grid and the panel.
+const LONG_TITLE = `Quillfeather ${"Moonlit".repeat(6)} and the Unreasonably Extended Chronicle of the Wandering Cartographers Guild`;
 const LIST = "Invented Quiet Evenings";
 
 // The seeded list's id, for /lists/{id}.
 let listId = "";
+// Item and entry ids by title, for the panel pages.
+const itemIds: Record<string, string> = {};
+const entryIds: Record<string, string> = {};
 
 async function seedLibrary(userId: string) {
   const admin = adminClient();
@@ -71,12 +77,14 @@ async function seedLibrary(userId: string) {
       movie(BUSY, 95),
       movie(FUTURE_MOVIE, null, day(20)),
       movie(FINISHED, 80),
+      movie(LONG_TITLE, 100),
       { provider: "igdb", media_type: "game", provider_id: id(), title: GAME_QUEUED },
       { provider: "tmdb", media_type: "show", provider_id: id(), title: SHOW },
     ])
     .select("id, title");
   if (error) throw error;
   const item = Object.fromEntries(items.map((i) => [i.title, i.id]));
+  Object.assign(itemIds, item);
   const { data: seasons, error: seasonError } = await admin
     .from("seasons")
     .insert([
@@ -104,11 +112,16 @@ async function seedLibrary(userId: string) {
       entry(BUSY, "movie", { status: "in_progress" }),
       entry(FUTURE_MOVIE, "movie"),
       entry(FINISHED, "movie", { status: "finished" }),
+      entry(LONG_TITLE, "movie", { status: "in_progress" }),
       { user_id: userId, season_id: season(1), status: "backlog" as const, up_next_position: 1 },
       { user_id: userId, season_id: season(2), status: "backlog" as const },
     ])
     .select("id, item_id");
   if (entriesError) throw entriesError;
+  for (const e of entries) {
+    const title = Object.keys(item).find((t) => item[t] === e.item_id);
+    if (title) entryIds[title] = e.id;
+  }
   // Only the service role can write finished_at.
   const finished = entries.find((e) => e.item_id === item[FINISHED])!;
   const { error: stampError } = await admin
@@ -133,6 +146,11 @@ const SIZES = [
   { name: "390", width: 390, height: 844 },
   { name: "1280", width: 1280, height: 800 },
 ] as const;
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
 
 async function scan(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -165,18 +183,28 @@ for (const size of SIZES) {
   test.describe(`at ${size.name}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test(`home, signed in with every section, has no axe violations at ${size.name}`, async ({ page }) => {
+    test(`home on All, with every section, has no axe violations at ${size.name}`, async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByRole("region", { name: "Recently finished" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Release radar" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Currently on" })).toBeVisible();
+      for (const name of ["In progress", "Up next", "Release radar", "Recommended", "Recently finished"]) {
+        await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+      }
+      await expect(page.locator("[data-recs-loading]")).toHaveCount(0, { timeout: 30_000 });
       await scan(page);
+      await noSidewaysScroll(page);
     });
 
-    test(`home on a type tab has no axe violations at ${size.name}`, async ({ page }) => {
+    test(`home on a type tab, with every section, has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto("/?type=movie");
+      await expect(page.getByRole("link", { name: /^Movies \(\d+\)$/ })).toHaveAttribute("aria-current", "page");
+      for (const name of ["In progress", "Up next", "Release radar", "Recommended", "Recently finished"]) {
+        await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+      }
+      await expect(page.getByRole("list", { name: "Movies up next", exact: true })).toBeVisible();
+      await expect(page.locator("[data-recs-loading]")).toHaveCount(0, { timeout: 30_000 });
+      await scan(page);
+      await noSidewaysScroll(page);
       await page.goto("/?type=game");
       await expect(page.getByRole("link", { name: /^Games \(\d+\)$/ })).toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("region", { name: "Games", exact: true })).toBeVisible();
       await scan(page);
       await page.goto("/?type=book");
       await expect(page.getByText("Nothing here yet.")).toBeVisible();
@@ -232,22 +260,58 @@ for (const size of SIZES) {
       await scan(page);
     });
 
-    test(`my library with all three queues has no axe violations at ${size.name}`, async ({ page }) => {
+    test(`my library on All has no axe violations at ${size.name}`, async ({ page }) => {
       await page.goto("/library");
-      for (const label of ["Movies", "TV", "Games"]) {
-        await expect(page.getByRole("list", { name: `${label} up next`, exact: true })).toBeVisible();
-      }
+      await expect(grid(page)).toBeVisible();
+      await expect(tile(page, MOVIE_QUEUED)).toBeVisible();
       await scan(page);
+      await noSidewaysScroll(page);
     });
 
     test(`my library on a type tab has no axe violations at ${size.name}`, async ({ page }) => {
       await page.goto("/library?type=game");
       await expect(page.getByRole("link", { name: /^Games \(\d+\)$/ })).toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("list", { name: "Games up next", exact: true })).toBeVisible();
+      await expect(tile(page, GAME_QUEUED)).toBeVisible();
       await scan(page);
       await page.goto("/library?type=book");
       await expect(page.getByText("Nothing here yet.")).toBeVisible();
       await scan(page);
+    });
+
+    test(`the panel as a page has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto(`/library/item/${itemIds[SHOW]}`);
+      await expect(page.getByRole("heading", { level: 1, name: SHOW })).toBeVisible();
+      await scan(page);
+      await noSidewaysScroll(page);
+      await page.goto(`/library/item/${itemIds[BUSY]}?remove=${entryIds[BUSY]}`);
+      await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+      await scan(page);
+      await page.goto(`/library/item/${itemIds[LONG_TITLE]}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await noSidewaysScroll(page);
+    });
+
+    test(`the panel as a dialog has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto("/library");
+      const dialog = await openTile(page, MOVIE_QUEUED);
+      await expect(dialog.getByRole("heading", { level: 2, name: MOVIE_QUEUED })).toBeVisible();
+      await scan(page);
+      await closeDialog(page);
+      const showDialog = await openTile(page, SHOW);
+      await expect(showDialog.getByRole("heading", { level: 2, name: SHOW })).toBeVisible();
+      await scan(page);
+      await closeDialog(page);
+      const longDialog = await openTile(page, LONG_TITLE);
+      await expect(longDialog.getByRole("heading", { level: 2, name: LONG_TITLE })).toBeVisible();
+      await scan(page);
+    });
+
+    test(`a 120-character title never scrolls the page sideways at ${size.name}`, async ({ page }) => {
+      for (const path of ["/library", "/", "/?type=movie"]) {
+        await page.goto(path);
+        await expect(page.getByText(LONG_TITLE).first()).toBeVisible();
+        await noSidewaysScroll(page);
+      }
     });
 
     test(`credits has no axe violations at ${size.name}`, async ({ page }) => {
@@ -292,7 +356,7 @@ test.describe("phone", () => {
 
   test("the bottom bar never covers the last control", async ({ page }) => {
     await page.goto("/library");
-    await expect(page.getByRole("list", { name: "Games up next", exact: true })).toBeVisible();
+    await expect(grid(page)).toBeVisible();
     const result = await page.evaluate(() => {
       // The last control on the page outside the bar: the footer's Credits link sits after `main`,
       // so it is what the bar would cover first.

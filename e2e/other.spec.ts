@@ -46,7 +46,7 @@ test("add your own from search: it queues in Other with its length", async ({ pa
   await addOwn(page, "Invented Channel Let's Play", "24 episodes");
 
   await page.goto("/library");
-  await expect(tile(page, "Invented Channel Let's Play")).toHaveAccessibleName("Invented Channel Let's Play, Up next");
+  await expect(tile(page, "Invented Channel Let's Play")).toHaveAccessibleName("Invented Channel Let's Play Up next");
   const dialog = await openTile(page, "Invented Channel Let's Play");
   await expect(dialog.locator("header").getByText("Other", { exact: true })).toBeVisible();
   await expect(dialog).toContainText("24 episodes");
@@ -100,5 +100,5 @@ test("a finished Other entry offers Done again", async ({ page }) => {
   await mine.getByRole("button", { name: "Done again" }).click();
   await expect(dialog.getByText("Done 2 times")).toBeVisible();
   await closeDialog(page);
-  await expect(tile(page, "Invented Finished Thing")).toHaveAccessibleName("Invented Finished Thing, Finished");
+  await expect(tile(page, "Invented Finished Thing")).toHaveAccessibleName("Invented Finished Thing Finished");
 });
