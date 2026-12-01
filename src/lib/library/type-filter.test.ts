@@ -5,6 +5,9 @@ import { filterView, parseTabType, tabCounts } from "./type-filter";
 const item = (mediaType: ItemRow["mediaType"], entryId: string): ItemRow => ({
   kind: "item",
   entryId,
+  itemId: `i-${entryId}`,
+  startedAt: null,
+  genres: [],
   status: "finished",
   playCount: 2,
   mediaType,
@@ -21,6 +24,7 @@ const item = (mediaType: ItemRow["mediaType"], entryId: string): ItemRow => ({
 });
 const season = (entryId: string): SeasonRow => ({
   entryId,
+  startedAt: null,
   status: "finished",
   playCount: 1,
   number: 1,
@@ -32,6 +36,7 @@ const show = (seasons: SeasonRow[]): ShowRow => ({
   kind: "show",
   showId: "s1",
   title: "A show",
+  genres: [],
   imageUrl: null,
   progress: { finished: 1, total: 3 },
   seasons,
@@ -52,6 +57,8 @@ const series = (books: SeriesRow["books"]): SeriesRow => ({
 const queuedSeason = (entryId: string): QueuedSeasonRow => ({
   ...season(entryId),
   kind: "season",
+  showId: "s1",
+  genres: [],
   status: "backlog",
   showTitle: "A show",
   imageUrl: null,

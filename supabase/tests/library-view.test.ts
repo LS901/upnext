@@ -98,6 +98,8 @@ describe("My library", () => {
       expect.objectContaining({
         kind: "item",
         entryId: entry.aGame,
+        itemId: expect.any(String),
+        genres: expect.any(Array),
         mediaType: "game",
         imageUrl: "https://images.igdb.com/igdb/image/upload/t_cover_big/invented-cover.jpg",
         minutes: 720,
@@ -115,6 +117,9 @@ describe("My library", () => {
         kind: "season",
         showTitle: "Invented Libview Show",
         entryId: entry.aS1,
+        showId: expect.any(String),
+        genres: expect.any(Array),
+        startedAt: null,
         status: "backlog",
         number: 1,
         episodeCount: null,

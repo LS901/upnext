@@ -6,6 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { seasonDetails, seasonLabel, seasonName } from "@/app/search/season-label";
 import { bookMeta } from "@/lib/format/book";
 import { formatDuration } from "@/lib/format/duration";
+import { itemLength } from "@/lib/format/length";
 import { playAgainLabel, playCountLine } from "@/lib/format/plays";
 import { formatScore } from "@/lib/format/score";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
@@ -49,11 +50,7 @@ export function itemMeta(item: ItemRow): string {
     return item.lengthNote ? `${TYPE_LABELS[item.mediaType]} · ${item.lengthNote}` : TYPE_LABELS[item.mediaType];
   }
   if (item.mediaType === "book") return bookMeta(item);
-  const time =
-    item.mediaType === "game"
-      ? `Time to beat: ${formatDuration(item.minutes)} (story)`
-      : `Time to finish: ${formatDuration(item.minutes)}`;
-  return [TYPE_LABELS[item.mediaType], time, formatScore(item.score, item.scoreCount, item.providerName)].join(" · ");
+  return [TYPE_LABELS[item.mediaType], itemLength(item), formatScore(item.score, item.scoreCount, item.providerName)].join(" · ");
 }
 
 /** A queued row's poster, title and details; the page adds what goes under them. */

@@ -5,6 +5,9 @@ import { dragName } from "./drag-name";
 const row = (version: ItemRow["version"]): ItemRow => ({
   kind: "item",
   entryId: "e",
+  itemId: "i",
+  startedAt: null,
+  genres: [],
   status: "backlog",
   playCount: 0,
   mediaType: "book",

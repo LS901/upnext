@@ -24,7 +24,11 @@ type Score = { score: number | null; scoreCount: number | null };
 export type ItemRow = Score & {
   kind: "item";
   entryId: string;
+  /** The item's id (the catalogue item, or the user's own). */
+  itemId: string;
   status: EntryStatus;
+  /** When the entry was first started (set by the database), else null. */
+  startedAt: string | null;
   /** Extra plays: 0 until played again (Finished itself is one play). */
   playCount: number;
   mediaType: "movie" | "show" | "game" | "book" | "other";
@@ -36,6 +40,7 @@ export type ItemRow = Score & {
   narrators: string | null;
   /** Other only: the length the user typed ("24 episodes"), else null. */
   lengthNote: string | null;
+  genres: string[];
   /** For the score label ("Hardcover rating 4.2/5" for a book). */
   providerName: Provider;
 };
@@ -44,6 +49,7 @@ export type ItemRow = Score & {
 export type SeasonRow = {
   entryId: string;
   status: EntryStatus;
+  startedAt: string | null;
   playCount: number;
   number: number;
   episodeCount: number | null;
@@ -57,6 +63,7 @@ export type ShowRow = Score & {
   showId: string;
   title: string;
   imageUrl: string | null;
+  genres: string[];
   progress: { finished: number; total: number };
   seasons: SeasonRow[];
   /** Every season counted (specials left out), whether added or not, for the Progress control. */
@@ -84,7 +91,7 @@ export type LibraryGroup = { status: EntryStatus; label: string; rows: (ItemRow 
 
 /** A queued season: shown on its own in the TV queue, with its show's title and poster. */
 export type QueuedSeasonRow = Score &
-  SeasonRow & { kind: "season"; showTitle: string; imageUrl: string | null };
+  SeasonRow & { kind: "season"; showId: string; showTitle: string; imageUrl: string | null; genres: string[] };
 
 export type UpNextRow = ItemRow | QueuedSeasonRow;
 
@@ -121,13 +128,13 @@ export async function getMyLibrary(
     supabase
       .from("library_entries")
       .select(
-        `id, status, play_count, up_next_position,
+        `id, status, play_count, up_next_position, started_at,
          book_version,
          item:items(id, provider, media_type, title, image_ref, runtime_minutes, ttb_normally_s, score, score_count,
-           page_count, audio_minutes, narrators, length_note, series_position, series_position_label,
+           page_count, audio_minutes, narrators, length_note, genres, series_position, series_position_label,
            series:book_series(id, name, primary_books_count)),
          season:seasons(id, season_number, episode_count, air_date, runtime_minutes,
-           show:items(id, provider, title, image_ref, score, score_count))`,
+           show:items(id, provider, title, image_ref, genres, score, score_count))`,
       )
       .eq("user_id", userId)
       .order("id")
@@ -146,7 +153,7 @@ export async function getMyLibrary(
     if (e.item) {
       const i = e.item;
       // A "show" item here is a manual one (the schema allows no other).
-      const row = itemRow(e.id, e.status, e.play_count, e.book_version, i);
+      const row = itemRow(e.id, e.status, e.play_count, e.started_at, e.book_version, i);
       if (i.media_type === "book" && i.series) {
         seriesBooks.push({
           seriesId: i.series.id,
@@ -186,6 +193,7 @@ export async function getMyLibrary(
       const seasonRow: SeasonRow = {
         entryId: e.id,
         status: e.status,
+        startedAt: e.started_at,
         playCount: e.play_count,
         number: s.season_number,
         episodeCount: s.episode_count,
@@ -199,8 +207,10 @@ export async function getMyLibrary(
           row: {
             ...seasonRow,
             kind: "season",
+            showId: s.show.id,
             showTitle: s.show.title,
             imageUrl: imageUrl(s.show.provider, s.show.image_ref),
+            genres: s.show.genres,
             score: s.show.score,
             scoreCount: s.show.score_count,
           },
@@ -214,6 +224,7 @@ export async function getMyLibrary(
           showId: s.show.id,
           title: s.show.title,
           imageUrl: imageUrl(s.show.provider, s.show.image_ref),
+          genres: s.show.genres,
           score: s.show.score,
           scoreCount: s.show.score_count,
           progress: { finished: 0, total: 0 },
@@ -270,6 +281,7 @@ type BookVersion = Database["public"]["Enums"]["book_version"];
 
 type CatalogueItem = {
   id: string;
+  genres: string[];
   provider: Provider;
   media_type: "movie" | "show" | "game" | "book" | "other";
   title: string;
@@ -288,6 +300,7 @@ function itemRow(
   entryId: string,
   status: EntryStatus,
   playCount: number,
+  startedAt: string | null,
   bookVersion: BookVersion | null,
   i: CatalogueItem,
 ): ItemRow {
@@ -305,7 +318,9 @@ function itemRow(
   return {
     kind: "item",
     entryId,
+    itemId: i.id,
     status,
+    startedAt,
     playCount,
     mediaType: i.media_type,
     version,
@@ -315,6 +330,7 @@ function itemRow(
     pages: version === "print" ? i.page_count : null,
     narrators: version === "audio" ? i.narrators : null,
     lengthNote: i.provider === "manual" ? i.length_note : null,
+    genres: i.genres,
     providerName: i.provider,
     score: i.score,
     scoreCount: i.score_count,

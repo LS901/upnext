@@ -120,6 +120,9 @@ describe("books in My library", () => {
       {
         kind: "item",
         entryId: entry.print,
+        itemId: expect.any(String),
+        startedAt: null,
+        genres: [],
         status: "backlog",
         playCount: 0,
         mediaType: "book",

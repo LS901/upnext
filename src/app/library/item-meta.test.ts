@@ -5,6 +5,9 @@ import { itemMeta } from "./rows";
 const base: ItemRow = {
   kind: "item",
   entryId: "e1",
+  itemId: "i1",
+  startedAt: null,
+  genres: [],
   status: "backlog",
   playCount: 0,
   mediaType: "other",

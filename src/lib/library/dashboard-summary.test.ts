@@ -14,6 +14,9 @@ import { filterView } from "./type-filter";
 const item = (id: string, status: ItemRow["status"], minutes: number | null): ItemRow => ({
   kind: "item",
   entryId: id,
+  itemId: id,
+  startedAt: null,
+  genres: [],
   status,
   playCount: 0,
   mediaType: "movie",
@@ -30,6 +33,7 @@ const item = (id: string, status: ItemRow["status"], minutes: number | null): It
 });
 const season = (id: string, status: SeasonRow["status"], runtimeMinutes: number | null): SeasonRow => ({
   entryId: id,
+  startedAt: null,
   status,
   playCount: 0,
   number: 1,
@@ -41,6 +45,7 @@ const show = (seasons: SeasonRow[]): ShowRow => ({
   kind: "show",
   showId: "sh",
   title: "Show",
+  genres: [],
   imageUrl: null,
   score: null,
   scoreCount: null,
@@ -51,6 +56,8 @@ const show = (seasons: SeasonRow[]): ShowRow => ({
 const queuedSeason = (id: string, runtimeMinutes: number | null): QueuedSeasonRow => ({
   ...season(id, "backlog", runtimeMinutes),
   kind: "season",
+  showId: "sh",
+  genres: [],
   showTitle: "Show",
   imageUrl: null,
   score: null,
