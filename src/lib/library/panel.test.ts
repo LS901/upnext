@@ -68,6 +68,7 @@ describe("itemPanel", () => {
       "b1",
     )!;
     expect(panel.entries.map((e) => [e.label, e.again])).toEqual([["Print", "Read again"], ["Audiobook", "Listened again"]]);
+    expect(panel.entries.map((e) => e.version)).toEqual(["print", "audio"]);
     expect(panel.length).toBe("320 pages · 11 h 20 min");
   });
 

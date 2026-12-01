@@ -12,7 +12,7 @@ import { formatScore } from "@/lib/format/score";
 import { startedLabel } from "@/lib/format/started";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
 import { getMyNotes } from "@/lib/library/notes";
-import { itemPanel, type PanelEntry } from "@/lib/library/panel";
+import { itemPanel } from "@/lib/library/panel";
 import { getMyLibrary } from "@/lib/library/queries";
 import { getListMemberships, getMyLists } from "@/lib/lists";
 import { createClient } from "@/lib/supabase/server";
@@ -106,7 +106,7 @@ export async function ItemPanelView({
         {panel.entries.some((e) => e.playCount >= 1) && (
           <Stat term="Played">
             {panel.entries.map((e) => {
-              const line = playCountLine(panel.mediaType, versionOf(panel.mediaType, e), e.playCount);
+              const line = playCountLine(panel.mediaType, e.version, e.playCount);
               return line ? (
                 <span key={e.entryId} className="block">
                   {e.label ? `${e.label}: ` : ""}
@@ -193,6 +193,7 @@ export async function ItemPanelView({
           action={panel.counting.kind === "season" ? setSeasonExclusions : setBookExclusions}
           hidden={{ name: panel.counting.kind === "season" ? "showId" : "seriesId", value: panel.counting.ownerId }}
           noun={panel.counting.kind}
+          className="mt-0"
           items={panel.counting.items}
         />
       )}
@@ -200,11 +201,6 @@ export async function ItemPanelView({
       {panel.manual && <RetagForm itemId={panel.itemId} mediaType={panel.mediaType} />}
     </article>
   );
-}
-
-function versionOf(mediaType: string, entry: PanelEntry): "print" | "audio" | null {
-  if (entry.label === "Audiobook") return "audio";
-  return mediaType === "book" ? "print" : null;
 }
 
 function Stat({ term, children }: { term: string; children: ReactNode }) {

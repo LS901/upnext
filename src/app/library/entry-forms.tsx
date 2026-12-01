@@ -18,14 +18,17 @@ export function CountControl({
   hidden,
   noun,
   items,
+  className = "mt-2 sm:pl-24",
 }: {
   action: (formData: FormData) => Promise<void>;
   hidden: { name: string; value: string };
   noun: "season" | "book";
   items: { id: string; label: string; counted: boolean }[];
+  /** Spacing around the disclosure; /library rows indent it under the poster. */
+  className?: string;
 }) {
   return (
-    <details className="mt-2 sm:pl-24">
+    <details className={className}>
       <summary className="w-fit cursor-pointer rounded text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         Progress
       </summary>

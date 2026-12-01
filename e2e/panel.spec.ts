@@ -243,6 +243,9 @@ test("panel 404s for an untracked or foreign item", async ({ page }) => {
     await page.goto(path);
     await expect(page.getByText("This page could not be found")).toBeVisible();
     await expect(page.getByText(hidden, { exact: false })).toHaveCount(0);
+    // Nor anywhere in the raw response (HTML or RSC payload). The malformed id is the
+    // URL itself, which the response may echo, so only real titles are checked.
+    if (hidden !== "not-a-uuid") expect(await (await page.request.get(path)).text()).not.toContain(hidden);
   }
   await admin.auth.admin.deleteUser(other.user.id);
 });
