@@ -35,13 +35,11 @@ export async function ItemPanelView({
   itemId,
   remove,
   titleAs: Title = "h1",
-  titleId,
   inDialog = false,
 }: {
   itemId: string;
   remove: string | null;
-  titleAs?: "h1" | "h2" | ComponentType<{ id?: string; className?: string; children: ReactNode }>;
-  titleId?: string;
+  titleAs?: "h1" | "h2" | ComponentType<{ className?: string; children: ReactNode }>;
   inDialog?: boolean;
 }) {
   if (!UUID.test(itemId)) notFound();
@@ -78,7 +76,7 @@ export async function ItemPanelView({
       <header className="flex min-w-0 items-start gap-4">
         <Poster url={panel.imageUrl} title={panel.title} size="lg" mediaType={panel.mediaType} />
         <div className="flex min-w-0 flex-col gap-2">
-          <Title id={titleId} className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          <Title className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
             {panel.title}
           </Title>
           <p className={muted}>{TYPE_LABELS[panel.mediaType]}</p>

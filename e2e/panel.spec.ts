@@ -173,6 +173,8 @@ test.describe("as a dialog", () => {
     await expect(dialog).toBeVisible();
     await expect(page).toHaveURL(`/library/item/${itemId}`);
     await expect(dialog.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    // INV-007: the credits stay reachable with the dialog open.
+    await expect(dialog.getByRole("link", { name: "Credits" })).toHaveAttribute("href", "/credits");
     // Opening and cancelling the remove step stays in the dialog and adds no history, so Esc still closes it.
     await dialog.getByRole("link", { name: "Remove", exact: true }).click();
     await dialog.getByRole("link", { name: "Cancel" }).click();
@@ -183,6 +185,47 @@ test.describe("as a dialog", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL("/library");
     await expect(tile(page, title)).toBeFocused();
+  });
+
+  test("focus returns to the tile when its click didn't focus it (as in Safari)", async ({ page, account }) => {
+    const title = unique("Sedge Compass");
+    await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    // A dispatched click runs the link without focusing it, like a mouse click in Safari or Firefox.
+    await tile(page, title).dispatchEvent("click");
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(tile(page, title)).toBeFocused();
+  });
+
+  test("on a phone the close button stays in view while the dialog scrolls", async ({ page, account }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    const title = unique("Wren Causeway");
+    await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    await tile(page, title).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    await dialog.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(dialog.getByRole("link", { name: "Credits" })).toBeInViewport();
+    await expect(dialog.getByRole("heading", { level: 2, name: title })).not.toBeInViewport();
+    const close = dialog.getByRole("button", { name: "Close" });
+    await expect(close).toBeInViewport();
+    expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("a tile for an entry removed meanwhile shows not found, not a panel", async ({ page, account }) => {
+    const title = unique("Dunlin Quarry");
+    const { entryId } = await seedMovie(account.userId, title);
+    await openLibrary(page, title);
+    const { error } = await adminClient().from("library_entries").delete().eq("id", entryId);
+    if (error) throw error;
+    await tile(page, title).click();
+    await expect(page.getByText("This page could not be found")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(title)).toHaveCount(0);
+    // notFound() in the intercepted page reaches the root boundary: the app's usual 404, no empty dialog.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("reloading the panel URL shows the full page", async ({ page, account }) => {
