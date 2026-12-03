@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { Library } from "lucide-react";
+import { Check, Library } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { RecommendationsSkeleton } from "@/app/search/recommendations";
@@ -8,7 +8,13 @@ import { TypeTabs } from "@/components/type-tabs";
 import { getDashboard } from "@/lib/library/dashboard";
 import { filterView, tabCounts, type TabType } from "@/lib/library/type-filter";
 import { HIDDEN_COOKIE, parseHidden, QUEUE_TYPES } from "@/lib/library/up-next-order";
+import { queuedRef } from "@/app/library/rows";
+import { type UpNextRow } from "@/lib/library/queries";
 import { createClient } from "@/lib/supabase/server";
+import { getWatchCatalogue } from "@/lib/watch/catalogue";
+import { filterQueue, usableServices } from "@/lib/watch/queue-filter";
+import { getQueueProviders } from "@/lib/watch/queue-providers";
+import { getWatchSettings } from "@/lib/watch/settings";
 import { cn } from "@/lib/utils";
 import { Numbers } from "./numbers";
 import { RecentlyFinished } from "./recently-finished";
@@ -16,7 +22,7 @@ import { Recommended } from "./recommended";
 import { ReleaseRadar } from "./release-radar";
 import { Spotlight } from "./spotlight";
 import { UpNextCards } from "./up-next-cards";
-import { Queue } from "./up-next-queue";
+import { FilteredQueue, Queue } from "./up-next-queue";
 
 const hrefFor = (t: TabType) => (t === "all" ? "/" : `/?type=${t}`);
 
@@ -26,13 +32,16 @@ const hrefFor = (t: TabType) => (t === "all" ? "/" : `/?type=${t}`);
  * `lg` (stacked below it), then Recently finished. It reads only the user's own
  * library (INV-001).
  */
-export async function Dashboard({ userId, type }: { userId: string; type: TabType }) {
+export async function Dashboard({ userId, type, services = false }: { userId: string; type: TabType; services?: boolean }) {
   const hidden = parseHidden((await cookies()).get(HIDDEN_COOKIE)?.value);
   // After the cookie read, so the current time is request time.
   const today = new Date().toISOString().slice(0, 10);
   const { library, stats, radar, recentlyFinished } = await getDashboard(await createClient(), userId, today, type, hidden);
   const counts = tabCounts(library);
   const view = filterView(library, type);
+  // "On my services" exists on Movies and TV only; elsewhere `services` is ignored.
+  const filterable = type === "movie" || type === "show";
+  const filter = filterable ? await servicesFilter(await createClient(), userId, type, view.upNext[type], services) : null;
   const empty = !view.groups.length && QUEUE_TYPES.every((t) => !view.upNext[t].length);
 
   const tabs = <TypeTabs current={type} counts={counts} hideWhenEmpty={["other"]} hrefFor={hrefFor} />;
@@ -74,8 +83,11 @@ export async function Dashboard({ userId, type }: { userId: string; type: TabTyp
               <h2 id="up-next" className="text-xl font-semibold">
                 Up next
               </h2>
+              {filter?.control}
               {type === "all" ? (
                 <UpNextCards upNext={view.upNext} hidden={hidden} />
+              ) : filter?.matches && filterable ? (
+                <FilteredQueue type={type} rows={filter.matches} total={view.upNext[type].length} />
               ) : (
                 <Queue type={type} rows={view.upNext[type]} />
               )}
@@ -97,4 +109,55 @@ export async function Dashboard({ userId, type }: { userId: string; type: TabTyp
       )}
     </div>
   );
+}
+
+const linkClass =
+  "inline-flex min-h-11 items-center gap-1 text-accent-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:min-h-0";
+
+/**
+ * The "On my services" control above a Movies or TV queue and, while it is on, the
+ * queue's matches. Only services the user's country offers can match. With none
+ * saved the control is a link to Settings instead.
+ */
+async function servicesFilter(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  type: "movie" | "show",
+  rows: UpNextRow[],
+  on: boolean,
+): Promise<{ control: React.ReactNode; matches: { row: UpNextRow; rent: boolean }[] | null }> {
+  const [settings, catalogue] = await Promise.all([getWatchSettings(supabase, userId), getWatchCatalogue()]);
+  const mine = usableServices(settings.serviceIds, settings.region, catalogue);
+  if (!mine.length) {
+    return {
+      control: (
+        <p>
+          <Link href="/settings" className={linkClass}>
+            Pick your services
+          </Link>
+        </p>
+      ),
+      matches: null,
+    };
+  }
+  const control = on ? (
+    <p className="flex flex-wrap items-center gap-x-4">
+      <Link href={`/?type=${type}&services=1`} aria-current="true" className={`${linkClass} font-semibold`}>
+        <Check aria-hidden="true" className="size-4" />
+        On my services
+      </Link>
+      <Link href={`/?type=${type}`} className={linkClass}>
+        Show all
+      </Link>
+    </p>
+  ) : (
+    <p>
+      <Link href={`/?type=${type}&services=1`} className={linkClass}>
+        On my services
+      </Link>
+    </p>
+  );
+  if (!on) return { control, matches: null };
+  const providers = await getQueueProviders(supabase, [...new Set(rows.map((r) => queuedRef(r).itemId))]);
+  return { control, matches: filterQueue(rows, providers, settings.region, mine) };
 }
