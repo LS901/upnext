@@ -126,6 +126,54 @@ test("a library of horror films suggests horror films, never ones already owned,
   expect(data).toHaveLength(1);
 });
 
+/** The user's dismissed suggestions, as the database holds them. */
+async function dismissals(userId: string) {
+  const { data, error } = await adminClient()
+    .from("dismissed_suggestions")
+    .select("provider, media_type, provider_id")
+    .eq("user_id", userId);
+  if (error) throw error;
+  return data;
+}
+
+test("Not interested hides a suggestion for good, with Undo, and the row fills from further down", async ({ page, account }) => {
+  await page.goto("/search");
+  const horror = row(page, "Horror films you might like");
+  // Page 1's ten not yet owned fill the row; page 2's three wait their turn.
+  await expect(horror.getByRole("listitem")).toHaveCount(10, SLOW);
+  await expect(card(page, "Tallow Ward", horror)).toHaveCount(0);
+
+  const notInterested = horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true });
+  const undo = horror.getByRole("button", { name: "Undo hiding Moth Parlour", exact: true });
+  await notInterested.click();
+  await expect(horror.getByRole("status")).toHaveText("Hidden from suggestions");
+  // The row doesn't move under the user, and focus lands on Undo.
+  await expect(horror.getByRole("listitem")).toHaveCount(10);
+  await expect(undo).toBeFocused();
+  // Kept as the provider's id alone (INV-007).
+  await expect.poll(() => dismissals(account.userId)).toEqual([{ provider: "tmdb", media_type: "movie", provider_id: "9305" }]);
+
+  await undo.click();
+  await expect(card(page, "Moth Parlour", horror)).toBeVisible();
+  await expect(notInterested).toBeFocused();
+  await expect.poll(() => dismissals(account.userId)).toEqual([]);
+
+  await notInterested.click();
+  await expect(undo).toBeVisible();
+  await expect.poll(() => dismissals(account.userId)).toHaveLength(1);
+
+  // Next visit: gone from every row, and the first film of page 2 takes its place.
+  await page.reload();
+  await expect(horror.getByRole("listitem")).toHaveCount(10, SLOW);
+  await expect(page.locator("[data-recs-loading]")).toHaveCount(0, SLOW);
+  await expect(card(page, "Moth Parlour")).toHaveCount(0);
+  await expect(card(page, "Tallow Ward", horror)).toBeVisible();
+  // Plain search results have no Not interested.
+  await page.getByLabel("Search movies, TV, games and books").fill("Kestrel");
+  await expect(card(page, "Kestrel Morning")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Not interested/ })).toHaveCount(0);
+});
+
 test("a genre pinned in settings comes first; Remove takes it away", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();

@@ -385,7 +385,13 @@ test("discover asks for one genre by popularity, and maps movies like a search",
     { provider: "tmdb", providerId: "9302", mediaType: "movie", title: "Undated Fright", year: null, imageUrl: null },
   ]);
   const url = new URL(String(fn.mock.calls[0][0]));
-  expect(Object.fromEntries(url.searchParams)).toEqual({ with_genres: "27", sort_by: "popularity.desc", include_adult: "false" });
+  expect(Object.fromEntries(url.searchParams)).toEqual({ with_genres: "27", sort_by: "popularity.desc", include_adult: "false", page: "1" });
+});
+
+test("discover asks for the page it is given", async () => {
+  const fn = stubFetch({ "/discover/movie": discoverMovie });
+  await discoverTmdb("movie", "27", 3);
+  expect(new URL(String(fn.mock.calls[0][0])).searchParams.get("page")).toBe("3");
 });
 
 test("discover for TV maps shows", async () => {

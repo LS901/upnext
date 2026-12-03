@@ -12,7 +12,8 @@
 // "watchfix": TMDB answers fixtures/tmdb-search-watch.json (the where-to-watch and
 // new-seasons fixtures). GET /watch/providers/(movie|tv) serves tmdb-watch-providers.json.
 //
-// Recommendations: TMDB discover and IGDB games by genre answer with fixtures.
+// Recommendations: TMDB discover and IGDB games by genre answer with fixtures
+// (TMDB films have a page 2 of three more; any other later page is empty).
 // The genre lists hold a stub genre named "recs-down" whose discover requests
 // fail (TMDB 503, IGDB 500), and a Hardcover search for "recs-down" (a book
 // genre search) answers 503. A test gives the library that genre to make every
@@ -50,7 +51,7 @@ const igdbGames = load("igdb-games.json") as { id: number }[];
 const igdbTimeToBeats = load("igdb-time-to-beats.json") as { game_id: number }[];
 type Genre = { id: number; name: string };
 const tmdbGenres = load("tmdb-genres.json") as Record<"movie" | "tv", { genres: Genre[] }>;
-const tmdbDiscover = load("tmdb-discover.json") as Record<"movie" | "tv", Json>;
+const tmdbDiscover = load("tmdb-discover.json") as Record<"movie" | "tv" | "moviePage2", Json>;
 const igdbGenres = load("igdb-genres.json") as Genre[];
 
 /** The stub genre whose recommendation requests fail, and its ids. */
@@ -117,6 +118,10 @@ function tmdb(path: string, url: URL, res: ServerResponse) {
   m = path.match(/^\/discover\/(movie|tv)$/);
   if (m) {
     if (url.searchParams.get("with_genres") === TMDB_RECS_DOWN) return send(res, 503, { status_message: "stub outage" });
+    // Page 2 of films holds three more, so a row can be seen filling from further down; later pages are empty.
+    const page = url.searchParams.get("page") ?? "1";
+    if (page === "2" && m[1] === "movie") return send(res, 200, tmdbDiscover.moviePage2);
+    if (page !== "1") return send(res, 200, { page: Number(page), results: [] });
     return send(res, 200, tmdbDiscover[m[1] as "movie" | "tv"]);
   }
   m = path.match(/^\/movie\/(\d+)$/);

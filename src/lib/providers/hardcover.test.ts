@@ -397,7 +397,7 @@ test("discover is a search on the genres field, by readers, one top-level field"
   });
   const query = sent(fn).body.query;
   expect(query).toBe(
-    '{ search(query: "Horror \\"quoted\\"", query_type: "book", per_page: 20, fields: "genres", weights: "1", typos: "0", sort: "users_count:desc") { results } }',
+    '{ search(query: "Horror \\"quoted\\"", query_type: "book", per_page: 60, fields: "genres", weights: "1", typos: "0", sort: "users_count:desc") { results } }',
   );
   expect(topLevelFields(query)).toBe(1);
   expect(JSON.stringify(results)).not.toContain("INVENTED DESCRIPTION");
