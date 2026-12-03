@@ -117,6 +117,24 @@ test("search escapes the query inside the GraphQL string", async () => {
   expect(sent(fn).body.query).toContain('query: "a \\"b\\" \\\\ c"');
 });
 
+// The live search index sends document ids as strings ("312460"), unlike books_by_pk.
+const stringIdHit = (id: unknown) => ({
+  data: { search: { results: { hits: [{ document: { id, title: "Invented String Id", release_year: 1965, has_audiobook: true } }] } } },
+});
+
+test("search and discover map the live index's string ids", async () => {
+  stub(stringIdHit("312460"));
+  expect(await searchHardcover("dune")).toEqual([
+    { provider: "hardcover", providerId: "312460", mediaType: "book", title: "Invented String Id", year: 1965, imageUrl: null, hasAudiobook: true },
+  ]);
+  expect((await discoverHardcover("Horror")).map((r) => r.providerId)).toEqual(["312460"]);
+});
+
+test.each(["", " ", "abc", "12a", "-5", "1.5"])("a search hit with id %j is skipped", async (id) => {
+  stub(stringIdHit(id));
+  expect(await searchHardcover("dune")).toEqual([]);
+});
+
 test("details map pages, audio minutes, narrators, the featured series and the x20 score", async () => {
   const fn = stub(book);
   const d = await getHardcoverDetails("9001");
