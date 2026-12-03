@@ -25,6 +25,13 @@ const SEARCHES: Record<SearchProvider, (q: string) => Promise<SearchResult[]>> =
 const FIVE_MINUTES = { revalidate: 5 * 60, expire: 10 * 60 };
 
 /**
+ * A failure is gone within 2 seconds. Not the "seconds" profile: a shared
+ * (remote) store may serve an entry until it expires, and that profile's
+ * expiry is a minute, which would show a retry the same failure again.
+ */
+const TWO_SECONDS = { stale: 30, revalidate: 1, expire: 2 };
+
+/**
  * One provider's results for one search, cached by the provider and the
  * search text alone: never the user, so one user's entry is anyone's and
  * nothing about the user reaches a provider (INV-006). Whether a result is in
@@ -33,7 +40,7 @@ const FIVE_MINUTES = { revalidate: 5 * 60, expire: 10 * 60 };
  * The page after Add (and Back, or the same search typed again) is then
  * served from here instead of asking TMDB, IGDB and Hardcover again, which
  * also spares Hardcover's one-request-a-second queue. A failure is kept for
- * seconds only, so a retry soon asks again.
+ * 2 seconds at most, so a retry asks again.
  *
  * Remote, not in-memory: on Vercel each function instance has its own memory,
  * so the page after Add could land on an instance that never saw the search.
@@ -48,7 +55,7 @@ export async function cachedSearch(provider: SearchProvider, q: string): Promise
     return { ok: true, results };
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
-    cacheLife("seconds");
+    cacheLife(TWO_SECONDS);
     return { ok: false, provider, status: err.status };
   }
 }

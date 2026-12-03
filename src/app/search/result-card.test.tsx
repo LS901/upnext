@@ -44,4 +44,6 @@ test("Add says it's adding the moment it's clicked, and a second click sends not
 
   await act(async () => actions.finish());
   await waitFor(() => expect(within(card).getByRole("button", { name: "Add" }).getAttribute("aria-disabled")).toBe("false"));
+  // The second click wasn't queued for later either.
+  expect(actions.addItem).toHaveBeenCalledOnce();
 });

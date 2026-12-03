@@ -303,6 +303,9 @@ test("Add doesn't ask the providers to search again", async ({ page, account }) 
   // so each provider was asked for this term once, by the search itself.
   const asked = (await stubRequests()).filter((r) => r.term === term).map((r) => r.provider);
   expect(asked.sort()).toEqual(["igdb", "tmdb"]);
+  // Hardcover too (listed apart): its one-a-second queue is what an extra search costs most.
+  const hardcover = (await (await fetch(`${STUB}/__requests?provider=hardcover`)).json()) as { term?: string }[];
+  expect(hardcover.filter((r) => r.term === term)).toHaveLength(1);
 });
 
 test("INV-004: the season picker shows no synopses", async ({ page }) => {

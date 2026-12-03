@@ -62,14 +62,14 @@ async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searc
   // Movies, games and shows are owned or not; a book is owned per version.
   const supabase = outcome ? await createClient() : null;
   const isBook = (r: SearchResult) => r.mediaType === "book";
-  const owned =
+  // Side by side: each is a round trip to the database.
+  const [owned, versions] =
     outcome && supabase
-      ? await inLibrary(supabase, user.id, outcome.results.filter((r) => !isBook(r)).map(keyOf))
-      : new Set<ItemKey>();
-  const versions =
-    outcome && supabase
-      ? await bookVersionsInLibrary(supabase, user.id, outcome.results.filter(isBook).map((r) => r.providerId))
-      : new Map<string, Set<BookVersion>>();
+      ? await Promise.all([
+          inLibrary(supabase, user.id, outcome.results.filter((r) => !isBook(r)).map(keyOf)),
+          bookVersionsInLibrary(supabase, user.id, outcome.results.filter(isBook).map((r) => r.providerId)),
+        ])
+      : [new Set<ItemKey>(), new Map<string, Set<BookVersion>>()];
 
   // A provider that failed this search, or while adding from the last one.
   const failed = new Set<Provider>(outcome?.failed);
