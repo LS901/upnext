@@ -530,3 +530,14 @@ export async function playEntryAgain(supabase: Client, userId: string, entryId: 
     .eq("status", "finished");
   if (error) throw error;
 }
+
+/**
+ * Adds one catalogue season to the user's Up next. A repeat (23505, INV-008) or a
+ * season that has gone from the catalogue (23503) is a quiet success.
+ */
+export async function addSeasonEntry(supabase: Client, userId: string, seasonId: string): Promise<void> {
+  const { error } = await supabase.from("library_entries").insert({ user_id: userId, season_id: seasonId, status: "backlog" });
+  if (error && error.code !== "23505" && error.code !== "23503") {
+    throw new Error(`Couldn't add to the library: ${error.message}`, { cause: error });
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "page": 1,
+  "results": [
+    { "id": 9601, "media_type": "movie", "title": "Marlow Tideline", "release_date": "2018-06-01", "poster_path": null },
+    { "id": 9602, "media_type": "movie", "title": "Pewter Almanac", "release_date": "2017-02-11", "poster_path": null },
+    { "id": 9603, "media_type": "movie", "title": "Quillon Harbour", "release_date": "2016-09-23", "poster_path": null },
+    { "id": 9701, "media_type": "tv", "name": "Ostrander Reach", "first_air_date": "2021-05-01", "poster_path": null }
+  ]
+}

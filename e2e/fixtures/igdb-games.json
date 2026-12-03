@@ -3,8 +3,13 @@
     "id": 7001,
     "name": "Clockwork Lighthouse",
     "first_release_date": 1636502400,
-    "cover": { "id": 1, "image_id": "invented-clockwork" },
+    "cover": {
+      "id": 1,
+      "image_id": "invented-clockwork"
+    },
     "total_rating": 81.5,
-    "total_rating_count": 44
+    "total_rating_count": 44,
+    "summary": "Invented summary of the clockwork lighthouse.",
+    "storyline": "STORYLINE-CANARY-the-keeper-was-the-lighthouse-all-along"
   }
 ]

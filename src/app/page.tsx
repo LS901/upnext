@@ -21,10 +21,11 @@ export default function Home({ searchParams }: PageProps<"/">) {
 async function HomeContent({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const user = await getCurrentUser();
   if (!user) return <Landing />;
-  const type = parseTabType((await searchParams).type);
+  const params = await searchParams;
+  const type = parseTabType(params.type);
   // New videos from the user's YouTube playlist, at most once an hour, before the
   // dashboard reads the library; a failure is logged and never breaks Home. After
   // searchParams, so it runs on a real visit, not while a link to Home prefetches.
   await syncOnHome(await createClient(), user.id);
-  return <Dashboard userId={user.id} type={type} />;
+  return <Dashboard userId={user.id} type={type} services={params.services === "1"} />;
 }

@@ -267,5 +267,8 @@ export async function getHardcoverDetails(id: string): Promise<ItemDetails> {
       series: pickSeries(b.book_series),
     },
     genres: genreTags(b.cached_tags),
+    // The book's description is never read (INV-004).
+    overview: null,
+    watchProviders: null,
   };
 }

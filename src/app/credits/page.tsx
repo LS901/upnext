@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Credits",
 };
 
-// INV-007: the attribution TMDB, IGDB and Hardcover require. Keep the TMDB sentence
+// INV-007: the attribution TMDB, IGDB, Hardcover and JustWatch require. Keep the TMDB sentence
 // word for word; it is fixed by TMDB's API terms.
 export default function CreditsPage() {
   return (
@@ -28,6 +28,13 @@ export default function CreditsPage() {
             </a>
             <p>
               This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+            </p>
+            <p>
+              Streaming availability comes from{" "}
+              <a className="text-accent-text underline" href="https://www.justwatch.com">
+                JustWatch
+              </a>
+              .
             </p>
           </section>
           <section className="mt-4 space-y-2">

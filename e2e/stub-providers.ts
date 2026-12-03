@@ -9,6 +9,9 @@
 //   only after HARDCOVER_SLOW_MS, past the app's 5 s request timeout;
 //   "nothing" → all providers return no results.
 //
+// "watchfix": TMDB answers fixtures/tmdb-search-watch.json (the where-to-watch and
+// new-seasons fixtures). GET /watch/providers/(movie|tv) serves tmdb-watch-providers.json.
+//
 // Recommendations: TMDB discover and IGDB games by genre answer with fixtures.
 // The genre lists hold a stub genre named "recs-down" whose discover requests
 // fail (TMDB 503, IGDB 500), and a Hardcover search for "recs-down" (a book
@@ -38,6 +41,8 @@ const fixtures = join(import.meta.dirname, "fixtures");
 const load = (name: string): Json => JSON.parse(readFileSync(join(fixtures, name), "utf8"));
 
 const tmdbSearch = load("tmdb-search.json");
+const tmdbSearchWatch = load("tmdb-search-watch.json");
+const tmdbWatchProviders = load("tmdb-watch-providers.json");
 const tmdbMovies = load("tmdb-movies.json") as Record<string, Json>;
 const tmdbShows = load("tmdb-shows.json") as Record<string, Json>;
 const tmdbSeasons = load("tmdb-seasons.json") as Record<string, Record<string, Json>>;
@@ -101,12 +106,14 @@ function tmdb(path: string, url: URL, res: ServerResponse) {
     requests.push({ provider: "tmdb", path, term });
     if (term.includes("tmdb-down")) return send(res, 429, { status_message: "Too many requests" });
     if (term.includes("nothing")) return send(res, 200, { page: 1, results: [] });
+    if (term.includes("watchfix")) return send(res, 200, tmdbSearchWatch);
     return send(res, 200, tmdbSearch);
   }
   requests.push({ provider: "tmdb", path });
 
   let m = path.match(/^\/genre\/(movie|tv)\/list$/);
   if (m) return send(res, 200, tmdbGenres[m[1] as "movie" | "tv"]);
+  if (/^\/watch\/providers\/(movie|tv)$/.test(path)) return send(res, 200, tmdbWatchProviders);
   m = path.match(/^\/discover\/(movie|tv)$/);
   if (m) {
     if (url.searchParams.get("with_genres") === TMDB_RECS_DOWN) return send(res, 503, { status_message: "stub outage" });

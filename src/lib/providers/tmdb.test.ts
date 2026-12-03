@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { discoverTmdb, getTmdbDetails, getTmdbGenres, getTmdbShowSeasons, searchTmdb, tmdbImageUrl } from "./tmdb";
+import { discoverTmdb, getTmdbDetails, getTmdbGenres, getTmdbShowSeasons, searchTmdb, tmdbImageUrl, trimWatchProviders } from "./tmdb";
 import { ProviderError } from "./types";
 import search from "./__fixtures__/tmdb-search.json";
 import movie from "./__fixtures__/tmdb-movie.json";
@@ -86,7 +86,94 @@ test("movie details normalise score to 0-100 and a missing runtime to null", asy
     seasons: null,
     book: null,
     genres: ["Horror", "Thriller"],
+    overview: "A keeper tends an orchard of lanterns through one long winter.",
+    watchProviders: {
+      GB: {
+        link: "https://www.themoviedb.org/movie/9001/watch?locale=GB",
+        flatrate: [8],
+        free: [],
+        ads: [],
+        rent: [2],
+        buy: [2],
+      },
+      US: {
+        link: "https://www.themoviedb.org/movie/9001/watch?locale=US",
+        flatrate: [],
+        free: [73],
+        ads: [300],
+        rent: [],
+        buy: [],
+      },
+    },
   });
+});
+
+test("details ask for watch providers in the same request", async () => {
+  const fn = stubFetch({ "/movie/9001": movie });
+  await getTmdbDetails("movie", "9001");
+  expect(fn).toHaveBeenCalledTimes(1);
+  expect(new URL(String(fn.mock.calls[0][0])).searchParams.get("append_to_response")).toBe("watch/providers");
+});
+
+test("a movie's overview and trimmed providers are mapped", async () => {
+  stubFetch({ "/movie/9001": movie });
+  const d = await getTmdbDetails("movie", "9001");
+  expect(d.overview).toBe("A keeper tends an orchard of lanterns through one long winter.");
+  expect(d.watchProviders?.GB).toEqual({
+    link: "https://www.themoviedb.org/movie/9001/watch?locale=GB",
+    flatrate: [8],
+    free: [],
+    ads: [],
+    rent: [2],
+    buy: [2],
+  });
+});
+
+test("a season's overview comes from its own request; a failed season keeps none", async () => {
+  const { "/tv/9002/season/2": _dropped, ...routes } = SHOW_ROUTES;
+  void _dropped;
+  stubFetch(routes); // season 2 now 404s
+  const d = await getTmdbDetails("show", "9002");
+  expect(d.overview).toBe("A harbour town and the signals that return to it.");
+  expect(d.watchProviders?.GB.flatrate).toEqual([8, 337]);
+  expect(d.seasons?.map((s) => s.overview)).toEqual([null, "The first tide brings the first signal.", null]);
+});
+
+test("malformed providers are dropped, the import still maps", async () => {
+  stubFetch({ "/movie/9005": movieOdd });
+  const d = await getTmdbDetails("movie", "9005");
+  expect(d.title).toBe("Odd Numbers");
+  // Ids "8" and 8.5 are not integers; the two 8s collapse; a numeric link is null;
+  // a string region, a null region and a lower-case region are gone; a region
+  // whose lists aren't arrays has nothing left.
+  expect(d.watchProviders).toEqual({
+    GB: { link: null, flatrate: [8], free: [], ads: [], rent: [], buy: [] },
+  });
+  expect(d.overview).toBeNull();
+});
+
+test("watch providers: a missing key or nothing valid is null", () => {
+  expect(trimWatchProviders(undefined)).toBeNull();
+  expect(trimWatchProviders(null)).toBeNull();
+  expect(trimWatchProviders("GB")).toBeNull();
+  expect(trimWatchProviders([])).toBeNull();
+  expect(trimWatchProviders({})).toBeNull();
+  expect(trimWatchProviders({ GB: { link: "https://x.test", flatrate: [] } })).toBeNull();
+  expect(trimWatchProviders({ GB: { flatrate: [{ provider_id: 8 }] } })).toEqual({
+    GB: { link: null, flatrate: [8], free: [], ads: [], rent: [], buy: [] },
+  });
+});
+
+test("an overview over 2000 characters is cut; blank is null", async () => {
+  stubFetch({
+    "/movie/1": { id: 1, title: "Long", overview: `  ${"a".repeat(2500)}  ` },
+    "/movie/2": { id: 2, title: "Blank", overview: "  \n " },
+    "/movie/3": { id: 3, title: "Absent" },
+  });
+  expect((await getTmdbDetails("movie", "1")).overview).toBe("a".repeat(2000));
+  expect((await getTmdbDetails("movie", "2")).overview).toBeNull();
+  expect((await getTmdbDetails("movie", "3")).overview).toBeNull();
+  expect((await getTmdbDetails("movie", "3")).watchProviders).toBeNull();
 });
 
 test("out-of-range scores, zero runtime and empty dates become null", async () => {
@@ -110,9 +197,9 @@ test("show details sum episode runtimes per season; specials are number 0", asyn
   expect(d.releaseDate).toBe("2021-03-02");
   expect(d.score).toBe(81);
   expect(d.seasons).toEqual([
-    { number: 0, title: "Specials", episodeCount: 2, runtimeMinutes: 20, airDate: null, runtimeUnavailable: false },
-    { number: 1, title: "Season 1", episodeCount: 3, runtimeMinutes: 92, airDate: "2021-03-02", runtimeUnavailable: false },
-    { number: 2, title: "Season 2", episodeCount: 2, runtimeMinutes: null, airDate: "2022-04-05", runtimeUnavailable: false },
+    { number: 0, title: "Specials", episodeCount: 2, runtimeMinutes: 20, airDate: null, runtimeUnavailable: false, overview: null },
+    { number: 1, title: "Season 1", episodeCount: 3, runtimeMinutes: 92, airDate: "2021-03-02", runtimeUnavailable: false, overview: "The first tide brings the first signal." },
+    { number: 2, title: "Season 2", episodeCount: 2, runtimeMinutes: null, airDate: "2022-04-05", runtimeUnavailable: false, overview: null },
   ]);
 });
 
@@ -129,6 +216,7 @@ test("a failed season request degrades that season instead of failing the show",
     runtimeMinutes: null,
     airDate: "2022-04-05",
     runtimeUnavailable: true,
+    overview: null,
   });
 });
 
@@ -204,7 +292,7 @@ test("a season listed twice is kept once, and a season with no number is dropped
   expect((await getTmdbShowSeasons("9200")).seasons.map((s) => s.number)).toEqual([1, 2]);
 });
 
-test("no season overview or episode title reaches the result", async () => {
+test("season details read no overview, and no episode title reaches an import", async () => {
   stubFetch(SHOW_ROUTES);
   expect(JSON.stringify(await getTmdbDetails("show", "9002"))).not.toContain("SECRET");
 });
@@ -312,4 +400,28 @@ test("discover for TV maps shows", async () => {
 test("a failing discover throws ProviderError with its status", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => json({}, 503)));
   await expect(discoverTmdb("movie", "27")).rejects.toMatchObject({ name: "ProviderError", provider: "tmdb", status: 503 });
+});
+
+test("a TMDB request that never answers becomes a ProviderError with no status", async () => {
+  // A fetch that only ends when its signal aborts, like the real one.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const fail = () => reject(new DOMException("aborted", "TimeoutError"));
+          if (init?.signal?.aborted) fail();
+          else init?.signal?.addEventListener("abort", fail);
+        }),
+    ),
+  );
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+  await expect(searchTmdb("anything")).rejects.toMatchObject({ provider: "tmdb", status: null });
+}, 1000);
+
+test("the TMDB timeout is 5 seconds", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  stubFetch({ "/search/multi": search });
+  await searchTmdb("anything");
+  expect(timeout).toHaveBeenCalledWith(5000);
 });
