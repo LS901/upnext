@@ -162,6 +162,12 @@ function genreTags(v: unknown): string[] {
   return [...new Set(names.filter((n): n is string => n !== null))].slice(0, MAX_BOOK_GENRES);
 }
 
+/** The search index sends a book id as a string of digits ("312460"); accept a number too. */
+function searchId(v: unknown): number | null {
+  if (typeof v === "string") return /^\d+$/.test(v) ? Number(v) : null;
+  return num(v);
+}
+
 function searchResults(data: Json): SearchResult[] {
   const hits = obj(obj(data.search)?.results)?.hits;
   const out: SearchResult[] = [];
@@ -171,7 +177,7 @@ function searchResults(data: Json): SearchResult[] {
     const doc = obj(obj(hit)?.document);
     if (!doc) continue;
     const title = str(doc.title);
-    const id = num(doc.id);
+    const id = searchId(doc.id);
     if (title === null || id === null) continue;
     const year = num(doc.release_year);
     out.push({
