@@ -12,10 +12,14 @@ import { formatScore } from "@/lib/format/score";
 import { startedLabel } from "@/lib/format/started";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
 import { getMyNotes } from "@/lib/library/notes";
-import { itemPanel } from "@/lib/library/panel";
+import { getItemExtras } from "@/lib/library/item-extras";
+import { itemPanel, REACHED_STATUSES, synopsisShown } from "@/lib/library/panel";
 import { getMyLibrary } from "@/lib/library/queries";
 import { getListMemberships, getMyLists } from "@/lib/lists";
 import { createClient } from "@/lib/supabase/server";
+import { providerRows, regionName, type ProviderChip } from "@/lib/watch/availability";
+import { getWatchCatalogue } from "@/lib/watch/catalogue";
+import { getWatchSettings } from "@/lib/watch/settings";
 import { playAgain, setBookExclusions, setSeasonExclusions } from "../../actions";
 import { CountControl, EntryExtras, PanelLink, RemoveConfirm, RetagForm, StatusActions } from "../../entry-forms";
 import { muted } from "../../rows";
@@ -29,7 +33,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * dialog take the title as its own heading (an element, or a component such as
  * the dialog's title); `remove` is an entry id when the Remove confirmation is
  * open; `inDialog` says how its links back to itself navigate (see
- * `PanelLink`). No synopsis anywhere (INV-004).
+ * `PanelLink`). A season synopsis shows only for a season the user has reached
+ * (or the next one); otherwise it sits inside a closed `<details>` (INV-004).
  */
 export async function ItemPanelView({
   itemId,
@@ -54,10 +59,23 @@ export async function ItemPanelView({
   ]);
   const panel = itemPanel(library, itemId);
   if (!panel) notFound();
-  const memberships = await getListMemberships(
-    supabase,
-    lists.map((l) => l.id),
-  );
+  const catalogueItem = !panel.manual;
+  const [memberships, extras, watchSettings, watchCatalogue] = await Promise.all([
+    getListMemberships(
+      supabase,
+      lists.map((l) => l.id),
+    ),
+    catalogueItem ? getItemExtras(supabase, itemId) : Promise.resolve(null),
+    getWatchSettings(supabase, user.id),
+    catalogueItem && (panel.mediaType === "movie" || panel.mediaType === "show") ? getWatchCatalogue() : Promise.resolve(null),
+  ]);
+  const reached = panel.entries
+    .filter((e) => e.seasonNumber !== null && REACHED_STATUSES.includes(e.status))
+    .map((e) => e.seasonNumber!);
+  const rows =
+    extras && watchCatalogue
+      ? providerRows(extras.watchProviders, watchSettings.region, watchCatalogue, watchSettings.serviceIds)
+      : null;
   // The catalogue show's TMDB id, for the season picker (the panel data does not carry it).
   let tmdbId: string | null = null;
   if (panel.mediaType === "show" && !panel.manual) {
@@ -94,6 +112,16 @@ export async function ItemPanelView({
           )}
         </div>
       </header>
+
+      {extras?.overview && <p className="text-sm [overflow-wrap:anywhere]">{extras.overview}</p>}
+
+      {rows && (
+        <WhereToWatch
+          Heading={EntryHeading}
+          country={regionName(watchSettings.region)}
+          rows={rows}
+        />
+      )}
 
       {/* The label already says "Started", so it stands as its own line, not a term and value. */}
       {started.length > 0 && (
@@ -162,6 +190,9 @@ export async function ItemPanelView({
               </EntryHeading>
             )}
             {entry.details && <p className={muted}>{entry.details}</p>}
+            {extras && entry.seasonNumber !== null && (
+              <Synopsis text={extras.seasonOverviews.get(entry.seasonNumber)} shown={synopsisShown(entry.seasonNumber, reached)} />
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <StatusChip status={entry.status} />
             </div>
@@ -226,6 +257,82 @@ export async function ItemPanelView({
 
       {panel.manual && <RetagForm itemId={panel.itemId} mediaType={panel.mediaType} />}
     </article>
+  );
+}
+
+/** A season's synopsis: plain text once reached, else folded away in a closed native details (INV-004). */
+function Synopsis({ text, shown }: { text: string | undefined; shown: boolean }) {
+  if (!text) return null;
+  if (shown) return <p className="text-sm [overflow-wrap:anywhere]">{text}</p>;
+  return (
+    <details className="text-sm">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent-text underline underline-offset-4 lg:min-h-0">
+        Synopsis hidden to avoid spoilers. Show it
+      </summary>
+      <p className="mt-2 [overflow-wrap:anywhere]">{text}</p>
+    </details>
+  );
+}
+
+const linkClass =
+  "inline-flex min-h-11 w-fit items-center text-sm text-accent-text underline underline-offset-4 lg:min-h-0";
+
+function WhereToWatch({
+  Heading,
+  country,
+  rows,
+}: {
+  Heading: "h2" | "h3";
+  country: string;
+  rows: { link: string | null; stream: ProviderChip[]; rent: ProviderChip[]; buy: ProviderChip[] };
+}) {
+  const groups = [
+    { label: "Stream", chips: rows.stream },
+    { label: "Rent", chips: rows.rent },
+    { label: "Buy", chips: rows.buy },
+  ].filter((g) => g.chips.length > 0);
+  return (
+    <section aria-labelledby="where-to-watch" className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <Heading id="where-to-watch" className="text-lg font-semibold">
+          Where to watch in {country}
+        </Heading>
+        <Link href="/settings" className={linkClass}>
+          change<span className="sr-only"> region and streaming services</span>
+        </Link>
+      </div>
+      {groups.length === 0 ? (
+        <p className={muted}>Not available to stream in {country}</p>
+      ) : (
+        <dl className="flex flex-col gap-2 text-sm">
+          {groups.map((g) => (
+            <div key={g.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <dt className="w-14 text-muted-foreground">{g.label}</dt>
+              <dd>
+                <ul className="flex flex-wrap gap-2">
+                  {g.chips.map((c) => (
+                    <li key={c.id} className="flex items-center gap-2 rounded-lg border border-border px-2 py-1">
+                      {c.logoUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element -- tiny provider logo; decorative beside the visible name
+                        <img src={c.logoUrl} alt="" width={24} height={24} className="size-6 rounded" />
+                      )}
+                      <span>{c.name}</span>
+                      {c.yours && <span className="text-xs font-medium text-accent-text">Yours</span>}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {rows.link?.startsWith("https://") && (
+        <a href={rows.link} target="_blank" rel="noopener noreferrer" className={linkClass}>
+          Open the full list on JustWatch<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      )}
+      <p className={muted}>Streaming data from JustWatch</p>
+    </section>
   );
 }
 
