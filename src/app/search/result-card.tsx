@@ -78,7 +78,10 @@ export function ResultCard({
   return (
     <li className={className}>
       <Card size="sm" className={cn("flex-row items-center gap-4 px-4", className && "h-full")}>
-        <Poster url={r.imageUrl} title={r.title} size="md" mediaType={r.mediaType} />
+        {/* Wrapped so the img isn't the Card's first child: Card treats that as a full-bleed cover (no top padding). */}
+        <div className="shrink-0">
+          <Poster url={r.imageUrl} title={r.title} size="md" mediaType={r.mediaType} />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Heading className="text-base font-medium [overflow-wrap:anywhere]">{r.title}</Heading>
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
