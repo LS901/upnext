@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * also make its form harmless to send (the Move buttons post a no-op target).
  * An icon button passes its accessible name as `label`. `pendingLabel`, when
  * given, replaces the text while the action saves ("Adding…"), so a slow save
- * still answers the click at once.
+ * still answers the click at once. `className` adds to the variant's classes.
  */
 export function SubmitButton({
   children,
@@ -23,6 +23,7 @@ export function SubmitButton({
   size = "default",
   label,
   pendingLabel,
+  className,
 }: {
   children: ReactNode;
   disabled?: boolean;
@@ -30,6 +31,7 @@ export function SubmitButton({
   size?: "default" | "sm" | "icon";
   label?: string;
   pendingLabel?: ReactNode;
+  className?: string;
 }) {
   const { pending } = useFormStatus();
   const off = disabled || pending;
@@ -41,7 +43,7 @@ export function SubmitButton({
       onClick={(e) => {
         if (off) e.preventDefault();
       }}
-      className={cn(buttonVariants({ variant, size }), "aria-disabled:cursor-default aria-disabled:opacity-40")}
+      className={cn(buttonVariants({ variant, size }), "aria-disabled:cursor-default aria-disabled:opacity-40", className)}
     >
       {pending && pendingLabel ? pendingLabel : children}
     </button>

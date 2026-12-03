@@ -496,8 +496,10 @@ test.describe("a dashboard per type", () => {
     await expect(horror).toBeVisible(SLOW);
     const cinder = rows(horror).filter({ has: page.getByRole("heading", { name: "Cinder Well", exact: true }) });
     await cinder.getByRole("button", { name: "Not interested in Cinder Well", exact: true }).click();
-    await expect(horror.getByRole("status")).toHaveText("Hidden from suggestions");
-    await expect(horror.getByRole("button", { name: "Undo hiding Cinder Well", exact: true })).toBeFocused();
+    // Out of the row at once, with an Undo under the row's title.
+    await expect(cinder).toHaveCount(0);
+    await expect(horror.getByRole("status")).toHaveText("Cinder Well hidden");
+    await expect(horror.getByRole("button", { name: "Undo hiding Cinder Well", exact: true })).toBeVisible();
     // The slot changes before the save lands: wait for the row in the database before reloading.
     await expect
       .poll(async () => {

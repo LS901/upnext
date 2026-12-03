@@ -6,6 +6,7 @@ import { suggestByGenre } from "@/lib/recommendations/suggest";
 import type { SearchResult } from "@/lib/providers/types";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { DismissRow } from "./dismissable";
 import type { SearchState } from "./params";
 import { ResultCard } from "./result-card";
 
@@ -73,32 +74,41 @@ export async function Row({
   const shown = suggestions
     .filter((r) => !owned.has(keyOf(r)) && !versions.has(r.providerId) && !dismissed.has(keyOf(r)))
     .slice(0, SHOWN_PER_ROW);
-  if (!shown.length) return null;
+  // Nothing to show: no row, unless the user dismissed their way to the end of
+  // it. Then the row stays (with its Undo, and focus on it) and says so.
+  const emptied = !shown.length && suggestions.some((r) => dismissed.has(keyOf(r)));
+  if (!shown.length && !emptied) return null;
 
   const title = rowTitle(row.mediaType, row.genre);
   const id = `recs-${row.mediaType}-${encodeURIComponent(row.genre).replace(/[^A-Za-z0-9-]/g, "_")}`;
   const Heading = compact ? "h3" : "h2";
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <Heading id={id} className={cn("font-semibold [overflow-wrap:anywhere]", compact ? "text-base" : "text-lg")}>
-        {title}
-      </Heading>
-      {/* Scrolls inside itself, so the page never scrolls sideways; every card holds a focusable control. */}
-      <ul className="-m-1 flex gap-3 overflow-x-auto p-1 pb-3">
-        {shown.map((r) => (
-          <ResultCard
-            key={keyOf(r)}
-            result={r}
-            owned={false}
-            versions={new Set()}
-            state={state}
-            heading={compact ? "h4" : "h3"}
-            className={compact ? "w-64 shrink-0" : "w-72 shrink-0"}
-            returnTo={returnTo}
-            dismissable
-          />
-        ))}
-      </ul>
+      <DismissRow
+        heading={
+          <Heading id={id} className={cn("font-semibold [overflow-wrap:anywhere]", compact ? "text-base" : "text-lg")}>
+            {title}
+          </Heading>
+        }
+      >
+        {emptied && <p className="text-sm text-muted-foreground">Nothing more to suggest here for now.</p>}
+        {/* Scrolls inside itself, so the page never scrolls sideways; every card holds a focusable control. */}
+        <ul className={cn("-m-1 flex gap-3 overflow-x-auto p-1 pb-3", emptied && "hidden")}>
+          {shown.map((r) => (
+            <ResultCard
+              key={keyOf(r)}
+              result={r}
+              owned={false}
+              versions={new Set()}
+              state={state}
+              heading={compact ? "h4" : "h3"}
+              className={compact ? "w-64 shrink-0" : "w-72 shrink-0"}
+              returnTo={returnTo}
+              dismissable
+            />
+          ))}
+        </ul>
+      </DismissRow>
     </section>
   );
 }

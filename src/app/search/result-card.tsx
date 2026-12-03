@@ -86,6 +86,7 @@ export function ResultCard({
   returnTo?: string;
   dismissable?: boolean;
 }) {
+  const suggestion = { provider: r.provider, mediaType: r.mediaType, providerId: r.providerId, title: r.title };
   const card = (
     <Card size="sm" className={cn("relative flex-row items-center gap-4 px-4", className && "h-full")}>
       {/* Wrapped so the img isn't the Card's first child: Card treats that as a full-bleed cover (no top padding). */}
@@ -128,16 +129,15 @@ export function ResultCard({
         </div>
       </div>
       {/* Last in the card, so it comes after the title and Add in tab order; it sits in the corner. */}
-      {dismissable && <DismissButton />}
+      {dismissable && <DismissButton suggestion={suggestion} />}
     </Card>
   );
-  return (
-    <li className={className}>
-      {dismissable ? (
-        <Dismissable suggestion={{ provider: r.provider, mediaType: r.mediaType, providerId: r.providerId, title: r.title }}>{card}</Dismissable>
-      ) : (
-        card
-      )}
-    </li>
+  // A recommendation card's list item can shrink out of its row (Dismissable).
+  return dismissable ? (
+    <Dismissable suggestion={suggestion} className={className}>
+      {card}
+    </Dismissable>
+  ) : (
+    <li className={className}>{card}</li>
   );
 }
