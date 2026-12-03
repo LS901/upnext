@@ -31,6 +31,8 @@ export type ItemPanel = {
   title: string;
   mediaType: QueueType;
   imageUrl: string | null;
+  /** An own entry for a YouTube video: the video's page on YouTube. Null otherwise. */
+  watchUrl: string | null;
   manual: boolean;
   genres: string[];
   score: number | null;
@@ -99,6 +101,7 @@ function itemEntries(itemId: string, rows: ItemRow[], series: SeriesRow | null):
     title: first.title,
     mediaType: first.mediaType,
     imageUrl: first.imageUrl,
+    watchUrl: first.watchUrl ?? null,
     manual: first.providerName === "manual",
     genres: first.genres,
     score: first.score,
@@ -142,6 +145,7 @@ function showEntries(showId: string, shows: ShowRow[], queued: QueuedSeasonRow[]
     title: show ? show.title : queued[0].showTitle,
     mediaType: "show",
     imageUrl: head.imageUrl,
+    watchUrl: null,
     manual: false,
     genres: head.genres,
     score: head.score,

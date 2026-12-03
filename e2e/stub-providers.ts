@@ -1,4 +1,4 @@
-// Stub TMDB, IGDB, Hardcover and Twitch for e2e, so the app never calls the real providers.
+// Stub TMDB, IGDB, Hardcover, Twitch and YouTube for e2e, so the app never calls the real providers.
 // playwright.config.ts starts it and points the app at it through
 // TMDB_API_BASE_URL, IGDB_API_BASE_URL and TWITCH_TOKEN_URL.
 // Run with: node --experimental-strip-types e2e/stub-providers.ts
@@ -19,6 +19,12 @@
 // search term, so a test can check which calls the app made. Hardcover's are
 // listed apart, at /__requests?provider=hardcover, so the specs that count the
 // calls of the other providers don't see them.
+//
+// YouTube (GET /youtube/playlistItems, /youtube/videos): the playlist
+// "PLe2eInvented" holds e2eVideo001 and e2eVideo002, "PLe2eMissing" answers 404
+// and "PLe2eDown" 503; /youtube/videos knows the three videos in
+// fixtures/youtube-videos.json and nothing else. Its calls are listed at
+// /__requests?provider=youtube, with whether the key came in the header.
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -51,6 +57,30 @@ const hardcoverSearch = load("hardcover-search.json");
 const hardcoverBooks = load("hardcover-books.json") as Record<string, Json>;
 
 const requests: Logged[] = [];
+
+const youtubeVideos = load("youtube-videos.json") as { items: { id: string }[] };
+const YOUTUBE_PLAYLIST = ["e2eVideo001", "e2eVideo002"];
+type YouTubeLogged = { path: string; params: Record<string, string>; keyInHeader: boolean };
+const youtubeRequests: YouTubeLogged[] = [];
+
+function youtube(path: string, url: URL, req: IncomingMessage, res: ServerResponse) {
+  youtubeRequests.push({
+    path,
+    params: Object.fromEntries(url.searchParams),
+    keyInHeader: req.headers["x-goog-api-key"] === "SENTINEL_YOUTUBE_7f3a",
+  });
+  if (path === "/playlistItems") {
+    const id = url.searchParams.get("playlistId");
+    if (id === "PLe2eDown") return send(res, 503, { error: { code: 503 } });
+    if (id !== "PLe2eInvented") return send(res, 404, { error: { code: 404, reason: "playlistNotFound" } });
+    return send(res, 200, { items: YOUTUBE_PLAYLIST.map((videoId) => ({ contentDetails: { videoId } })) });
+  }
+  if (path === "/videos") {
+    const wanted = new Set((url.searchParams.get("id") ?? "").split(","));
+    return send(res, 200, { items: youtubeVideos.items.filter((v) => wanted.has(v.id)) });
+  }
+  send(res, 404, {});
+}
 
 const HARDCOVER_SLOW_MS = 6500;
 
@@ -152,10 +182,12 @@ const server = createServer(async (req, res) => {
   const path = url.pathname;
 
   if (path === "/__health") return send(res, 200, { ok: true });
+  if (path === "/__requests" && url.searchParams.get("provider") === "youtube") return send(res, 200, youtubeRequests);
   if (path === "/__requests") {
     const hardcoverOnly = url.searchParams.get("provider") === "hardcover";
     return send(res, 200, requests.filter((r) => (r.provider === "hardcover") === hardcoverOnly));
   }
+  if (path.startsWith("/youtube/") && req.method === "GET") return youtube(path.slice("/youtube".length), url, req, res);
   if (path.startsWith("/tmdb/")) return tmdb(path.slice("/tmdb".length), url, res);
   if (path.startsWith("/igdb/") && req.method === "POST") {
     return igdb(path.slice("/igdb".length), await readBody(req), res);

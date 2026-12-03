@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SubmitButton } from "@/app/library/submit-button";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
@@ -11,6 +12,7 @@ import { getGenreEntries, getPins } from "@/lib/recommendations/library";
 import { genreOptions } from "@/lib/recommendations/suggest";
 import { createClient } from "@/lib/supabase/server";
 import { pinGenre, setLibraryPrivate, setUsername, unpinGenre } from "./actions";
+import { setYoutubePlaylist, syncYoutubeNow } from "./youtube-actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -36,20 +38,25 @@ async function Settings({ searchParams }: Pick<PageProps<"/settings">, "searchPa
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const error = ERRORS[[(await searchParams).error].flat()[0] ?? ""] ?? null;
+  const params = await searchParams;
+  const error = ERRORS[[params.error].flat()[0] ?? ""] ?? null;
+  const youtubeNotice = youtubeMessage([params.youtube].flat()[0], [params.added].flat()[0]);
   const supabase = await createClient();
-  const [entries, pins, profile] = await Promise.all([
+  const [entries, pins, profile, playlist] = await Promise.all([
     getGenreEntries(supabase, user.id),
     getPins(supabase, user.id),
     supabase.from("profiles").select("library_private").eq("id", user.id).single(),
+    supabase.from("youtube_playlists").select("playlist_id").eq("user_id", user.id).maybeSingle(),
   ]);
   if (profile.error) throw profile.error;
+  if (playlist.error) throw playlist.error;
   const options = await Promise.all(REC_TYPES.map((type) => genreOptions(type, knownGenres(entries, type))));
 
   return (
     <div className="mt-6 flex flex-col gap-10">
       <Profile username={user.username} error={error} />
       <Privacy isPrivate={profile.data.library_private} />
+      <YouTube playlistId={playlist.data?.playlist_id ?? null} notice={youtubeNotice} />
       <GenrePins pins={pins} options={Object.fromEntries(REC_TYPES.map((t, i) => [t, options[i]])) as Record<RecType, string[]>} />
     </div>
   );
@@ -118,6 +125,90 @@ function Privacy({ isPrivate }: { isPrivate: boolean }) {
           Save<span className="sr-only"> privacy</span>
         </Button>
       </form>
+    </section>
+  );
+}
+
+type Notice = { text: string; error: boolean };
+
+/** The outcome of a YouTube action, from `?youtube=` (and `added` after a sync). */
+function youtubeMessage(outcome: string | undefined, added: string | undefined): Notice | null {
+  const ok = (text: string) => ({ text, error: false });
+  const fail = (text: string) => ({ text, error: true });
+  switch (outcome) {
+    case "synced": {
+      const n = Number(added);
+      if (!Number.isInteger(n) || n < 0) return ok("Synced.");
+      return ok(n === 0 ? "Synced. No new videos." : `Synced. Added ${n} ${n === 1 ? "video" : "videos"} to TV Up next.`);
+    }
+    case "removed":
+      return ok("Stopped syncing. Videos already added stay in your library.");
+    case "invalid":
+      return fail("That isn't a YouTube playlist link. Copy it from the playlist's Share button.");
+    case "watch-later":
+      return fail(
+        "YouTube doesn't let apps read Watch Later, Liked videos or History. Make a playlist of your own, public or unlisted, and paste its link.",
+      );
+    case "not-found":
+      return fail("We couldn't find that playlist. Make sure it's public or unlisted, not private.");
+    case "down":
+      return fail("Couldn't reach YouTube right now. Try again in a minute.");
+    default:
+      return null;
+  }
+}
+
+// The YouTube playlist whose videos become TV entries (owner said, 2026-12-03).
+// Owner-only: the playlist id never appears on the public profile (INV-002).
+function YouTube({ playlistId, notice }: { playlistId: string | null; notice: Notice | null }) {
+  const link = playlistId ? `https://www.youtube.com/playlist?list=${playlistId}` : "";
+  return (
+    <section aria-labelledby="youtube" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="youtube" className="text-xl font-semibold">
+          YouTube
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          New videos in your playlist are added to TV Up next when you save it, when you press Sync now, and when you open
+          Home (at most once an hour). Use a public or unlisted playlist: YouTube doesn&apos;t let apps read Watch Later. A
+          video you remove here isn&apos;t added again.
+        </p>
+      </div>
+      {notice && (
+        <p role={notice.error ? "alert" : "status"} className={notice.error ? "text-sm text-destructive" : "text-sm"}>
+          {notice.text}
+        </p>
+      )}
+      <form action={setYoutubePlaylist} className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm sm:max-w-md">
+          <label htmlFor="youtube-playlist">Playlist link</label>
+          <input
+            id="youtube-playlist"
+            name="playlist"
+            type="text"
+            inputMode="url"
+            defaultValue={link}
+            required
+            autoComplete="off"
+            placeholder="https://www.youtube.com/playlist?list=…"
+            className="h-11 w-full min-w-0 rounded-md border border-input bg-secondary px-3 text-foreground placeholder:text-muted-foreground lg:h-10"
+          />
+        </div>
+        <SubmitButton variant="default">
+          Save<span className="sr-only"> playlist</span>
+        </SubmitButton>
+      </form>
+      {playlistId && (
+        <div className="flex flex-wrap gap-2">
+          <form action={syncYoutubeNow}>
+            <SubmitButton variant="secondary">Sync now</SubmitButton>
+          </form>
+          <form action={setYoutubePlaylist}>
+            <input type="hidden" name="playlist" value="" />
+            <SubmitButton variant="secondary">Stop syncing</SubmitButton>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

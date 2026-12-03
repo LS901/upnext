@@ -1,6 +1,6 @@
-Last reviewed: 2026-12-01
+Last reviewed: 2026-12-03
 
-Sources: owner interview, 2026-11-26 (Lewis); API research, 2026-11-26: TMDB API Terms of Use (themoviedb.org/api-terms-of-use) and FAQ (developer.themoviedb.org/docs/faq); IGDB API docs (api-docs.igdb.com) and partnership page (igdb.com/api); Letterboxd API page (letterboxd.com/api-beta); community reports on HowLongToBeat wrappers; owner follow-up, 2026-11-26 (review scores); owner on books, 2026-11-26; Open Library proposal from research, not yet checked against its docs; owner on the book provider (Open Library if it is the best free source, after a comparison), 2026-11-26; owner set up the TMDB and IGDB credentials, 2026-11-26; provider clients, import and refresh built, 2026-11-26 (`src/lib/providers/`, `src/lib/catalogue/`); the branch's final review, 2026-11-26 (Before public signups); books source comparison, 2026-11-27 (Hardcover, Open Library and Google Books docs and terms); Hardcover client built, 2026-11-27 (`src/lib/providers/hardcover.ts`); genres and recommendations built and the Hardcover by-genre probe done against its docs repo (`hardcoverapp/hardcover-docs`: `Searching.mdx`, `schema.graphql`), 2026-11-28 (`src/lib/recommendations/`, `supabase/migrations/20261128120000_genres.sql`). Owner said, 2026-12-01: Home's Recommended is built from the library, In progress included.
+Sources: owner interview, 2026-11-26 (Lewis); API research, 2026-11-26: TMDB API Terms of Use (themoviedb.org/api-terms-of-use) and FAQ (developer.themoviedb.org/docs/faq); IGDB API docs (api-docs.igdb.com) and partnership page (igdb.com/api); Letterboxd API page (letterboxd.com/api-beta); community reports on HowLongToBeat wrappers; owner follow-up, 2026-11-26 (review scores); owner on books, 2026-11-26; Open Library proposal from research, not yet checked against its docs; owner on the book provider (Open Library if it is the best free source, after a comparison), 2026-11-26; owner set up the TMDB and IGDB credentials, 2026-11-26; provider clients, import and refresh built, 2026-11-26 (`src/lib/providers/`, `src/lib/catalogue/`); the branch's final review, 2026-11-26 (Before public signups); books source comparison, 2026-11-27 (Hardcover, Open Library and Google Books docs and terms); Hardcover client built, 2026-11-27 (`src/lib/providers/hardcover.ts`); genres and recommendations built and the Hardcover by-genre probe done against its docs repo (`hardcoverapp/hardcover-docs`: `Searching.mdx`, `schema.graphql`), 2026-11-28 (`src/lib/recommendations/`, `supabase/migrations/20261128120000_genres.sql`). Owner said, 2026-12-01: Home's Recommended is built from the library, In progress included. Owner said, 2026-12-03: YouTube videos as own TV entries, from a pasted link or a synced playlist, with a YouTube Data API key (`src/lib/providers/youtube.ts`, `src/lib/youtube/`).
 
 # Metadata: where item data comes from
 
@@ -15,6 +15,22 @@ The owner asked for useful item info when items are pulled in: time to finish fo
 | Game | IGDB (Twitch) | title, cover, platforms, release date, genres (the `genres` field, never `themes`), time to beat (`hastily`, `normally`, `completely`, `count`), review scores | The common game database. Its official `game_time_to_beats` endpoint gives story and 100% estimates. |
 | Book | Hardcover (GraphQL) | title, cover, release date, page count, series and position, audiobook length and narrators, genres (the first five distinct `Genre` tags of `cached_tags`), review score | The only free source with structured series and audiobook data, and its terms allow our use (see Books). |
 | Other | none (provider `manual`) | what the user typed: a title and an optional length note | There is no source. Nothing is sent to a provider, refreshed or purged (owner said, 2026-11-28). |
+| A YouTube video (an own TV entry) | YouTube Data API v3, with an API key | title, channel and length (as the length note), and the video id (`image_ref`), from which the thumbnail and the "Watch on YouTube" link are built | The owner watches YouTube as TV (owner said, 2026-12-03). Read once when added; never refreshed or purged, like any own entry. |
+
+## YouTube
+
+Owner said, 2026-12-03, except where marked.
+
+- **Watch Later can't be read.** YouTube's API has returned Watch Later (`WL`) and History (`HL`) empty since 2016, even to the signed-in owner, so upnext syncs a playlist of the user's own instead. Liked videos (`LL`, `LM`) are refused the same way.
+- **Public or unlisted playlists only**, read with the server's API key. A private playlist would need the user's Google sign-in (OAuth, `youtube.readonly`), which upnext doesn't do.
+- **Two ways in:** a YouTube video link pasted as the title in **Add your own** adds that video as TV, whatever type is picked; a playlist link saved in **Settings** adds the playlist's videos, in playlist order, to the bottom of TV Up next.
+- **When it syncs:** on saving the playlist, on **Sync now**, and on opening Home at most once an hour. It runs as the signed-in user, through their own client; no background job syncs anyone's playlist (owner chose this over a daily job, 2026-12-03, so nothing but the user writes their library, INV-001).
+- **Removed stays removed.** Every video a sync or a pasted link has added is recorded (`youtube_synced_videos`), and a sync never adds a recorded video again, even after the entry is removed. Pasting the link again is the user's own choice, so it does add it back.
+- **Leaving the playlist changes nothing in upnext** (INV-003). Stopping syncing forgets the playlist and keeps the videos.
+- **What YouTube is sent:** a playlist id or video ids, and the key in the `X-goog-api-key` header, never in a URL (INV-005, INV-006).
+- **A sync reads up to 1,000 videos** of the playlist (20 pages of 50, 1 quota unit each) and **adds at most 200** of the new ones; the rest come in the next syncs. A playlist past 1,000 videos never shows its later ones. Ruling, 2026-12-03; owner may overrule.
+- **Saving a playlist YouTube can't read** (404, or 403 on a save) puts back the playlist saved before, or none, so a mistyped link never loses a working one.
+- **Thumbnails load from `i.ytimg.com`** in the viewer's browser, as TMDB, IGDB and Hardcover covers load from their CDNs. This narrows ruling Q0-a (no image for own entries) to "no image from an arbitrary host": the URL is built from a checked 11-character video id on YouTube's fixed host. Ruling, 2026-12-03; owner may overrule.
 
 ## Genres and recommendations
 
@@ -116,3 +132,4 @@ Release checks for the day signups open to people other than the owner, from the
 - Whether the Twitch Developer Service Agreement allows storing IGDB data in the catalogue.
 - Whether keeping item titles past TMDB's 6-month limit is allowed (see Storage and limits).
 - Whether users can override provider fields, for example a custom time to beat.
+- How long the YouTube API Services terms let upnext keep a video's title, channel and length without reading them again (they are reported to limit storing API data without a refresh to about 30 days). upnext keeps them for as long as the entry exists. Check the current Developer Policies before public signups.

@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "e2eVideo001",
+      "snippet": { "title": "Invented Workshop: Building a Tiny Lighthouse", "channelTitle": "Invented Workshop" },
+      "contentDetails": { "duration": "PT41M30S" }
+    },
+    {
+      "id": "e2eVideo002",
+      "snippet": { "title": "Invented Speedrun Marathon Highlights", "channelTitle": "Invented Runs" },
+      "contentDetails": { "duration": "PT2H5M" }
+    },
+    {
+      "id": "e2eVideo003",
+      "snippet": { "title": "Invented Field Recording at Dawn", "channelTitle": "Invented Sounds" },
+      "contentDetails": { "duration": "PT12M" }
+    }
+  ]
+}

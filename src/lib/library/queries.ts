@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { seasonLabel } from "@/app/search/season-label";
 import { igdbImageUrl } from "@/lib/providers/igdb";
 import { tmdbImageUrl } from "@/lib/providers/tmdb";
+import { youtubeThumbnailUrl, youtubeWatchUrl } from "@/lib/youtube/ids";
 import type { Provider } from "@/lib/providers/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { fetchAll, fetchAllIn } from "@/lib/supabase/fetch-all";
@@ -35,6 +36,8 @@ export type ItemRow = Score & {
   version: "print" | "audio" | null;
   title: string;
   imageUrl: string | null;
+  /** An own entry for a YouTube video: the video's page. Null otherwise. */
+  watchUrl?: string | null;
   minutes: number | null;
   pages: number | null;
   narrators: string | null;
@@ -104,7 +107,9 @@ export type UpNextRow = ItemRow | QueuedSeasonRow;
 export type LibraryView = { upNext: Record<QueueType, UpNextRow[]>; groups: LibraryGroup[] };
 
 export function imageUrl(provider: Provider, ref: string | null): string | null {
-  if (provider === "manual") return null; // an own entry has no image (a link would reach a stranger's host)
+  // An own entry's only image is a YouTube video's thumbnail, built from the video
+  // id on YouTube's own host: a link to any other host would reach a stranger's.
+  if (provider === "manual") return youtubeThumbnailUrl(ref);
   if (provider === "hardcover") return ref; // the ref is already the full cover URL
   return provider === "tmdb" ? tmdbImageUrl(ref) : igdbImageUrl(ref);
 }
@@ -326,6 +331,8 @@ function itemRow(
     version,
     title: i.title,
     imageUrl: imageUrl(i.provider, i.image_ref),
+    // Only an own entry can be a YouTube video.
+    ...(i.provider === "manual" ? { watchUrl: youtubeWatchUrl(i.image_ref) } : {}),
     minutes,
     pages: version === "print" ? i.page_count : null,
     narrators: version === "audio" ? i.narrators : null,
@@ -481,7 +488,7 @@ export async function setEntryStatus(
 }
 
 /**
- * Deletes one of the user's entries (and, for Other, its item). Idempotent: when no row goes, the entry
+ * Deletes one of the user's entries (and, for an own entry, its item). Idempotent: when no row goes, the entry
  * is already gone (a double-click on Remove), which is success. The filter on
  * the user, and RLS, mean another user's entry is never deleted (INV-001),
  * and the same quiet success tells the caller nothing about it.
@@ -492,13 +499,15 @@ export async function deleteEntry(supabase: Client, userId: string, entryId: str
     .delete()
     .eq("id", entryId)
     .eq("user_id", userId)
-    .select("item_id, item_media_type");
+    .select("item_id");
   if (error) throw error;
-  // An Other entry is the user's own item, so removing the entry removes the item
-  // (the entry first: the foreign key restricts). Never a catalogue item. If
-  // anything else still points at it (23503), it stays.
+  // An own entry (any type: Other, or a typed one such as a YouTube video as TV)
+  // is on the user's own item, so removing the entry removes the item (the entry
+  // first: the foreign key restricts). The owner_id filter means it's never a
+  // catalogue item, which has no owner. If anything else still points at it
+  // (23503), it stays.
   for (const entry of data) {
-    if (entry.item_media_type !== "other" || !entry.item_id) continue;
+    if (!entry.item_id) continue;
     const removed = await supabase.from("items").delete().eq("id", entry.item_id).eq("owner_id", userId);
     if (removed.error && removed.error.code !== "23503") throw removed.error;
   }

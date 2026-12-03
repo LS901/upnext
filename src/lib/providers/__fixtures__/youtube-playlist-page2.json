@@ -1,0 +1,9 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "pageInfo": { "totalResults": 3, "resultsPerPage": 2 },
+  "items": [
+    { "kind": "youtube#playlistItem", "id": "pli-3", "contentDetails": { "videoId": "vidCCCCCCC3" } },
+    { "kind": "youtube#playlistItem", "id": "pli-4", "contentDetails": {} },
+    { "kind": "youtube#playlistItem", "id": "pli-5", "contentDetails": { "videoId": "../not-an-id" } }
+  ]
+}

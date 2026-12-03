@@ -1,0 +1,23 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "id": "vidAAAAAAA1",
+      "snippet": { "title": "Invented Build: A Lighthouse in Forty Minutes", "channelTitle": "Invented Workshop", "description": "never read" },
+      "contentDetails": { "duration": "PT41M30S" }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "vidBBBBBBB2",
+      "snippet": { "title": "Invented Speedrun Marathon", "channelTitle": "Invented Runs" },
+      "contentDetails": { "duration": "PT2H5M" }
+    },
+    {
+      "kind": "youtube#video",
+      "id": "vidCCCCCCC3",
+      "snippet": { "title": "Invented Live Stream", "channelTitle": "Invented Live" },
+      "contentDetails": { "duration": "P0D" }
+    }
+  ]
+}

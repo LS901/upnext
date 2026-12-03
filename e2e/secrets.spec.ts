@@ -15,6 +15,7 @@ const SENTINELS: Record<string, string> = {
   IGDB_CLIENT_SECRET: "SENTINEL_IGDB_SECRET_7f3a",
   HARDCOVER_API_TOKEN: "SENTINEL_HARDCOVER_7f3a",
   CRON_SECRET: "SENTINEL_CRON_7f3a",
+  YOUTUBE_API_KEY: "SENTINEL_YOUTUBE_7f3a",
 };
 
 const PAGES = ["/", "/login", "/search", "/library", "/settings", "/lists"];

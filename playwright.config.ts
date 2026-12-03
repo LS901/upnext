@@ -48,6 +48,8 @@ export default defineConfig({
         IGDB_CLIENT_SECRET: "SENTINEL_IGDB_SECRET_7f3a",
         HARDCOVER_API_TOKEN: "SENTINEL_HARDCOVER_7f3a",
         CRON_SECRET: "SENTINEL_CRON_7f3a",
+        YOUTUBE_API_KEY: "SENTINEL_YOUTUBE_7f3a",
+        YOUTUBE_API_BASE_URL: `${STUB}/youtube`,
         TMDB_API_BASE_URL: `${STUB}/tmdb`,
         IGDB_API_BASE_URL: `${STUB}/igdb`,
         HARDCOVER_API_URL: `${STUB}/hardcover`,

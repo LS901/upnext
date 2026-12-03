@@ -12,6 +12,9 @@ import { parseSearch, pickerHref, searchHref } from "./params";
 import type { BookVersion } from "@/lib/library/in-library";
 import { safeReturnTo } from "@/lib/library/return-to";
 import { logProviderFailure, OWN_LENGTH_MAX, OWN_TITLE_MAX, PROVIDER_ID } from "./shared";
+import { YouTubeError } from "@/lib/providers/youtube";
+import { parseVideoLink } from "@/lib/youtube/ids";
+import { addVideo, logSyncFailure } from "@/lib/youtube/sync";
 
 type NewEntry = Pick<
   Database["public"]["Tables"]["library_entries"]["Insert"],
@@ -96,7 +99,8 @@ const chars = (value: string) => Array.from(value).length;
 // Adds the user's own entry (Other) to their Up next: a manual item owned by the
 // user, then a Backlog entry on it, both through the user's own client so RLS
 // applies (INV-001, INV-002). Nothing is sent to a provider, and nothing from the
-// form but the title and the length note is read. Invalid input goes back to the
+// form but the title, the type and the length note is read; a YouTube video link
+// as the title instead sends YouTube that video's id, and nothing else (INV-006). Invalid input goes back to the
 // search with a message and the search kept.
 export async function addOwnEntry(formData: FormData) {
   const user = await getCurrentUser();
@@ -110,6 +114,22 @@ export async function addOwnEntry(formData: FormData) {
   if (chars(lengthNote) > OWN_LENGTH_MAX) redirect(searchHref(search, { error: "own-length" }));
 
   const supabase = await createClient();
+
+  // A YouTube link as the title adds that video as TV (owner said, 2026-12-03),
+  // with its title, channel, length and thumbnail from YouTube.
+  const videoId = parseVideoLink(title);
+  if (videoId) {
+    let outcome: Awaited<ReturnType<typeof addVideo>>;
+    try {
+      outcome = await addVideo(supabase, user.id, videoId);
+    } catch (err) {
+      if (!(err instanceof YouTubeError)) throw err;
+      logSyncFailure(err);
+      redirect(searchHref(search, { error: "youtube-down" }));
+    }
+    redirect(searchHref(search, outcome === "missing" ? { error: "youtube-missing" } : { added: "1" }));
+  }
+
   const { data: item, error } = await supabase
     .from("items")
     .insert({
