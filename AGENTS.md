@@ -23,12 +23,13 @@ One test file: `npx vitest run src/path/to/file.test.tsx`
 `npm test` (so `npm run check`) and `npm run e2e` need `npx supabase start` running first: the database boundary tests in `supabase/tests/` fail without it, on purpose.
 `npm run domain:check` checks the domain skill's reference files.
 CI (`.github/workflows/`) runs check, e2e, the domain check, gitleaks, `npm audit` and CodeQL on every PR; all must pass to merge into `main`.
+Migrations reach the hosted database only through `migrate.yml` after a merge (or `npx supabase db push --remote` by hand): production code merged ahead of its migration fails with "column … does not exist". Keep migrations additive.
 
 ## Where things live
 - `src/app/`: routes and route handlers; unit tests sit beside the code they cover (here and in `src/lib/`) as `*.test.ts(x)`
 - `src/lib/`: `providers/` (TMDB, IGDB, Hardcover and YouTube clients: movies and TV, games, books, videos), `catalogue/` (import and refresh), `youtube/` (videos as own TV entries: link parsing and the playlist sync), `library/`, `recommendations/` (genre rows for search), `observability/` (the Sentry scrubber), `lists.ts`, `supabase/`, `auth/`, `format/`
 - `scripts/`: the `providers:check` and `refresh` scripts, and `check-knowledge.mjs` (the domain checker)
-- `.github/`: CI and CodeQL workflows, the daily `refresh.yml` (off until its secrets exist), Dependabot config and its auto-merge workflow; `.gitleaks.toml` is the secret-scan config
+- `.github/`: CI and CodeQL workflows, `migrate.yml` (pushes new migrations to the hosted project on every merge to `main`), the daily `refresh.yml` (off until its secrets exist), Dependabot config and its auto-merge workflow; `.gitleaks.toml` is the secret-scan config
 - `e2e/`: Playwright specs and the stub provider server (`stub-providers.ts`, port 3101)
 - `supabase/migrations/`: SQL migrations (source of truth for the schema)
 - `supabase/seed.sql`: invented seed data only, never real users
