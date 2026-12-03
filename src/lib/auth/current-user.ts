@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +10,12 @@ export type CurrentUser = { id: string; username: string };
 // key). Any other failure throws, so an outage never looks like being signed out.
 // Reads the session cookie, so anything that calls this renders at request time
 // and must sit inside <Suspense>.
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+// Once per request: the header, the nav and the page each ask, and every answer
+// costs a call to Supabase Auth and a profile query. React `cache` keeps the
+// first answer for the rest of the server render; outside one it calls through.
+export const getCurrentUser = cache(loadCurrentUser);
+
+async function loadCurrentUser(): Promise<CurrentUser | null> {
   const supabase = await createClient();
 
   // getUser() checks the token with Supabase Auth rather than trusting the cookie.

@@ -277,6 +277,37 @@ test("adding a movie twice keeps one entry", async ({ page, context, account }) 
   expect(await entryCount(account.username, "igdb", "7001")).toEqual({ items: 1, entries: 1 });
 });
 
+test("Add doesn't ask the providers to search again", async ({ page, account }) => {
+  // Start with the movie out of this user's library, whatever ran before.
+  const admin = adminClient();
+  const { data: items, error } = await admin.from("items").select("id").eq("provider", "tmdb").eq("provider_id", "9001");
+  if (error) throw error;
+  if (items.length) {
+    const { error: deleteError } = await admin
+      .from("library_entries")
+      .delete()
+      .eq("user_id", await userId(account.username))
+      .in("item_id", items.map((i) => i.id));
+    if (deleteError) throw deleteError;
+  }
+
+  await page.goto("/search");
+  const term = unique("Kestrel");
+  await search(page, term);
+  const movie = result(page, "Kestrel Morning");
+  await movie.getByRole("button", { name: "Add" }).click();
+  await expect(page).toHaveURL(/[?&]added=1/);
+  await expect(movie.getByRole("button", { name: "In your library" })).toBeDisabled();
+
+  // The page after Add shows the same search: its results come from the cache,
+  // so each provider was asked for this term once, by the search itself.
+  const asked = (await stubRequests()).filter((r) => r.term === term).map((r) => r.provider);
+  expect(asked.sort()).toEqual(["igdb", "tmdb"]);
+  // Hardcover too (listed apart): its one-a-second queue is what an extra search costs most.
+  const hardcover = (await (await fetch(`${STUB}/__requests?provider=hardcover`)).json()) as { term?: string }[];
+  expect(hardcover.filter((r) => r.term === term)).toHaveLength(1);
+});
+
 test("INV-004: the season picker shows no synopses", async ({ page }) => {
   await page.goto("/search");
   await search(page, unique("Harbour"));

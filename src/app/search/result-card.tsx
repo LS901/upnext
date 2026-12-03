@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { Poster } from "@/components/poster";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { SubmitButton } from "@/app/library/submit-button";
 import { Card } from "@/components/ui/card";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
 import type { BookVersion } from "@/lib/library/in-library";
@@ -53,7 +54,10 @@ function AddForm({
       {state.exclude.map((type) => (
         <input key={type} type="hidden" name="exclude" value={type} />
       ))}
-      <Button type="submit">{label}</Button>
+      {/* Says "Adding…" at once and ignores a second click while the add saves. */}
+      <SubmitButton variant="default" pendingLabel="Adding…">
+        {label}
+      </SubmitButton>
     </form>
   );
 }

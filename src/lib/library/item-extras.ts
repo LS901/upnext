@@ -12,8 +12,10 @@ export type ItemExtras = {
 
 /**
  * The catalogue's synopsis, where-to-watch data and season synopses for one
- * item. Both tables are catalogue rows; the panel has already 404ed anything
- * the user doesn't track. Callers must not show a season synopsis unless
+ * item. Both tables are catalogue rows. The panel asks before it knows the
+ * user tracks the item (so it needn't wait), and shows nothing from it until
+ * it has 404ed anything the user doesn't track (INV-001). Callers must not
+ * show anything before that check, nor a season synopsis unless
  * `synopsisShown` allows it (INV-004).
  */
 export async function getItemExtras(supabase: SupabaseClient<Database>, itemId: string): Promise<ItemExtras> {
