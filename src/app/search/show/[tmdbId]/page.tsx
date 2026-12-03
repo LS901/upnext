@@ -13,15 +13,15 @@ import { seasonLabel } from "../../season-label";
 import { parseSearch } from "../../params";
 import { logProviderFailure, PROVIDER_ID, PROVIDER_NAMES } from "../../shared";
 
-// The metadata and the page share one session check and one TMDB request per render.
-const currentUser = cache(getCurrentUser);
+// The metadata and the page share one TMDB request per render (getCurrentUser
+// is already once per request).
 const loadShow = cache(getTmdbShowSeasons);
 
 // The tab shows the show's title. Signed-out visitors and bad ids get the
 // default title, so they cause no provider request.
 export async function generateMetadata({ params }: PageProps<"/search/show/[tmdbId]">): Promise<Metadata> {
   const { tmdbId } = await params;
-  if (!PROVIDER_ID.test(tmdbId) || !(await currentUser())) return {};
+  if (!PROVIDER_ID.test(tmdbId) || !(await getCurrentUser())) return {};
   try {
     return { title: (await loadShow(tmdbId)).title };
   } catch (err) {
@@ -42,7 +42,7 @@ export default function SeasonPickerPage({ params, searchParams }: PageProps<"/s
 }
 
 async function SeasonPicker({ params, searchParams }: PageProps<"/search/show/[tmdbId]">) {
-  const user = await currentUser();
+  const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const { tmdbId } = await params;

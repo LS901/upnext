@@ -4,9 +4,7 @@ import { Suspense } from "react";
 import { SubmitButton } from "@/app/library/submit-button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { bookVersionsInLibrary, inLibrary, itemKey, type BookVersion, type ItemKey } from "@/lib/library/in-library";
-import { searchHardcover } from "@/lib/providers/hardcover";
-import { searchIgdb } from "@/lib/providers/igdb";
-import { searchTmdb } from "@/lib/providers/tmdb";
+import { cachedSearch } from "@/lib/providers/cached-search";
 import { ProviderError, type MediaType, type Provider, type SearchResult } from "@/lib/providers/types";
 import { createClient } from "@/lib/supabase/server";
 import { addOwnEntry } from "./actions";
@@ -34,27 +32,18 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   );
 }
 
-const SEARCHES: Record<Provider, (q: string) => Promise<SearchResult[]>> = {
-  tmdb: searchTmdb,
-  igdb: searchIgdb,
-  hardcover: searchHardcover,
-  manual: async () => [],
-};
-
 // Queries only the providers whose types aren't hidden (none when every type
-// is), in parallel. A provider that fails (down, rate-limited) is reported,
-// not fatal.
+// is), in parallel, through a short cache keyed on the search text alone. A
+// provider that fails (down, rate-limited) is reported, not fatal.
 async function runSearch({ q, exclude }: SearchState): Promise<Outcome> {
   const asked = new Set(providersToAsk(exclude));
   const ask = async (provider: Provider): Promise<Answer> => {
-    if (!asked.has(provider)) return { provider, status: "skipped" };
-    try {
-      return { provider, status: "answered", results: await SEARCHES[provider](q) };
-    } catch (err) {
-      if (!(err instanceof ProviderError)) throw err;
-      logProviderFailure(err);
-      return { provider, status: "failed" };
-    }
+    // A manual entry is never searched for (PROVIDER_TYPES.manual is empty).
+    if (provider === "manual" || !asked.has(provider)) return { provider, status: "skipped" };
+    const out = await cachedSearch(provider, q);
+    if (out.ok) return { provider, status: "answered", results: out.results };
+    logProviderFailure(new ProviderError(out.provider, out.status));
+    return { provider, status: "failed" };
   };
 
   const answers = await Promise.all((Object.keys(PROVIDER_TYPES) as Provider[]).map(ask));
