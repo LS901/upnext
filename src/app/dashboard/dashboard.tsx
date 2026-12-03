@@ -16,6 +16,7 @@ import { filterQueue, usableServices } from "@/lib/watch/queue-filter";
 import { getQueueProviders } from "@/lib/watch/queue-providers";
 import { getWatchSettings } from "@/lib/watch/settings";
 import { cn } from "@/lib/utils";
+import { NewSeasons } from "./new-seasons";
 import { Numbers } from "./numbers";
 import { RecentlyFinished } from "./recently-finished";
 import { Recommended } from "./recommended";
@@ -36,7 +37,7 @@ export async function Dashboard({ userId, type, services = false }: { userId: st
   const hidden = parseHidden((await cookies()).get(HIDDEN_COOKIE)?.value);
   // After the cookie read, so the current time is request time.
   const today = new Date().toISOString().slice(0, 10);
-  const { library, stats, radar, recentlyFinished } = await getDashboard(await createClient(), userId, today, type, hidden);
+  const { library, stats, radar, recentlyFinished, newSeasons } = await getDashboard(await createClient(), userId, today, type, hidden);
   const counts = tabCounts(library);
   const view = filterView(library, type);
   // "On my services" exists on Movies and TV only; elsewhere `services` is ignored.
@@ -47,10 +48,12 @@ export async function Dashboard({ userId, type, services = false }: { userId: st
   const tabs = <TypeTabs current={type} counts={counts} hideWhenEmpty={["other"]} hrefFor={hrefFor} />;
   // Other has no provider, so no Recommended column; a missing column's room goes to its neighbours.
   const recommended = type !== "other";
+  // The radar and New seasons share one column; either alone still takes the room.
+  const side = radar.length > 0 || newSeasons.length > 0;
   const columns = {
-    upNext: recommended ? "lg:col-span-4" : radar.length ? "lg:col-span-7" : "lg:col-span-12",
+    upNext: recommended ? "lg:col-span-4" : side ? "lg:col-span-7" : "lg:col-span-12",
     radar: recommended ? "lg:col-span-3" : "lg:col-span-5",
-    recommended: radar.length ? "lg:col-span-5" : "lg:col-span-8",
+    recommended: side ? "lg:col-span-5" : "lg:col-span-8",
   };
 
   return (
@@ -92,7 +95,12 @@ export async function Dashboard({ userId, type, services = false }: { userId: st
                 <Queue type={type} rows={view.upNext[type]} />
               )}
             </section>
-            <ReleaseRadar radar={radar} today={today} className={cn("min-w-0", columns.radar)} />
+            {side && (
+              <div className={cn("flex min-w-0 flex-col gap-8", columns.radar)}>
+                <ReleaseRadar radar={radar} today={today} className="min-w-0" />
+                <NewSeasons seasons={newSeasons} today={today} className="min-w-0" />
+              </div>
+            )}
             {recommended && (
               <section aria-labelledby="recommended" className={cn("flex min-w-0 flex-col gap-3", columns.recommended)}>
                 <h2 id="recommended" className="text-xl font-semibold">
