@@ -105,7 +105,7 @@ async function purgeStaleProviderData(admin: Admin): Promise<number> {
 
     const seasons = await admin
       .from("seasons")
-      .update({ episode_count: null, runtime_minutes: null, air_date: null })
+      .update({ episode_count: null, runtime_minutes: null, air_date: null, overview: null })
       .in("show_id", ids);
     if (seasons.error) throw seasons.error;
 
@@ -126,6 +126,8 @@ async function purgeStaleProviderData(admin: Admin): Promise<number> {
         has_audiobook: null,
         narrators: null,
         genres: [],
+        overview: null,
+        watch_providers: null,
         provider_data_purged_at: new Date().toISOString(),
       })
       .in("id", ids)

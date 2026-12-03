@@ -79,14 +79,14 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "audio_minutes": number | null,"created_at": string,"genres": (string)[],"has_audiobook": boolean | null,"id": string,"image_ref": string | null,"length_note": string | null,"media_type": Database["public"]['Enums']["media_type"],"narrators": string | null,"owner_id": string | null,"page_count": number | null,"provider": Database["public"]['Enums']["provider"],"provider_data_purged_at": string | null,"provider_id": string,"refresh_attempted_at": string | null,"refreshed_at": string,"release_date": string | null,"runtime_minutes": number | null,"score": number | null,"score_count": number | null,"series_id": string | null,"series_position": number | null,"series_position_label": string | null,"title": string,"ttb_completely_s": number | null,"ttb_count": number | null,"ttb_hastily_s": number | null,"ttb_normally_s": number | null,"updated_at": string
+                    "audio_minutes": number | null,"created_at": string,"genres": (string)[],"has_audiobook": boolean | null,"id": string,"image_ref": string | null,"length_note": string | null,"media_type": Database["public"]['Enums']["media_type"],"narrators": string | null,"overview": string | null,"owner_id": string | null,"page_count": number | null,"provider": Database["public"]['Enums']["provider"],"provider_data_purged_at": string | null,"provider_id": string,"refresh_attempted_at": string | null,"refreshed_at": string,"release_date": string | null,"runtime_minutes": number | null,"score": number | null,"score_count": number | null,"series_id": string | null,"series_position": number | null,"series_position_label": string | null,"title": string,"ttb_completely_s": number | null,"ttb_count": number | null,"ttb_hastily_s": number | null,"ttb_normally_s": number | null,"updated_at": string,"watch_providers": Json | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "audio_minutes"?: number | null,"created_at"?: string,"genres"?: (string)[],"has_audiobook"?: boolean | null,"id"?: string,"image_ref"?: string | null,"length_note"?: string | null,"media_type": Database["public"]['Enums']["media_type"],"narrators"?: string | null,"owner_id"?: string | null,"page_count"?: number | null,"provider": Database["public"]['Enums']["provider"],"provider_data_purged_at"?: string | null,"provider_id": string,"refresh_attempted_at"?: string | null,"refreshed_at"?: string,"release_date"?: string | null,"runtime_minutes"?: number | null,"score"?: number | null,"score_count"?: number | null,"series_id"?: string | null,"series_position"?: number | null,"series_position_label"?: string | null,"title": string,"ttb_completely_s"?: number | null,"ttb_count"?: number | null,"ttb_hastily_s"?: number | null,"ttb_normally_s"?: number | null,"updated_at"?: string
+                    "audio_minutes"?: number | null,"created_at"?: string,"genres"?: (string)[],"has_audiobook"?: boolean | null,"id"?: string,"image_ref"?: string | null,"length_note"?: string | null,"media_type": Database["public"]['Enums']["media_type"],"narrators"?: string | null,"overview"?: string | null,"owner_id"?: string | null,"page_count"?: number | null,"provider": Database["public"]['Enums']["provider"],"provider_data_purged_at"?: string | null,"provider_id": string,"refresh_attempted_at"?: string | null,"refreshed_at"?: string,"release_date"?: string | null,"runtime_minutes"?: number | null,"score"?: number | null,"score_count"?: number | null,"series_id"?: string | null,"series_position"?: number | null,"series_position_label"?: string | null,"title": string,"ttb_completely_s"?: number | null,"ttb_count"?: number | null,"ttb_hastily_s"?: number | null,"ttb_normally_s"?: number | null,"updated_at"?: string,"watch_providers"?: Json | null
                   }
                   Update: {
-                    "audio_minutes"?: number | null,"created_at"?: string,"genres"?: (string)[],"has_audiobook"?: boolean | null,"id"?: string,"image_ref"?: string | null,"length_note"?: string | null,"media_type"?: Database["public"]['Enums']["media_type"],"narrators"?: string | null,"owner_id"?: string | null,"page_count"?: number | null,"provider"?: Database["public"]['Enums']["provider"],"provider_data_purged_at"?: string | null,"provider_id"?: string,"refresh_attempted_at"?: string | null,"refreshed_at"?: string,"release_date"?: string | null,"runtime_minutes"?: number | null,"score"?: number | null,"score_count"?: number | null,"series_id"?: string | null,"series_position"?: number | null,"series_position_label"?: string | null,"title"?: string,"ttb_completely_s"?: number | null,"ttb_count"?: number | null,"ttb_hastily_s"?: number | null,"ttb_normally_s"?: number | null,"updated_at"?: string
+                    "audio_minutes"?: number | null,"created_at"?: string,"genres"?: (string)[],"has_audiobook"?: boolean | null,"id"?: string,"image_ref"?: string | null,"length_note"?: string | null,"media_type"?: Database["public"]['Enums']["media_type"],"narrators"?: string | null,"overview"?: string | null,"owner_id"?: string | null,"page_count"?: number | null,"provider"?: Database["public"]['Enums']["provider"],"provider_data_purged_at"?: string | null,"provider_id"?: string,"refresh_attempted_at"?: string | null,"refreshed_at"?: string,"release_date"?: string | null,"runtime_minutes"?: number | null,"score"?: number | null,"score_count"?: number | null,"series_id"?: string | null,"series_position"?: number | null,"series_position_label"?: string | null,"title"?: string,"ttb_completely_s"?: number | null,"ttb_count"?: number | null,"ttb_hastily_s"?: number | null,"ttb_normally_s"?: number | null,"updated_at"?: string,"watch_providers"?: Json | null
                   }
                   Relationships: [
                     {
@@ -199,14 +199,14 @@ isOneToOne: false
                   ]
                 },"seasons": {
                   Row: {
-                    "air_date": string | null,"episode_count": number | null,"id": string,"runtime_minutes": number | null,"season_number": number,"show_id": string,"show_media_type": Database["public"]['Enums']["media_type"],"title": string | null,"updated_at": string
+                    "air_date": string | null,"episode_count": number | null,"id": string,"overview": string | null,"runtime_minutes": number | null,"season_number": number,"show_id": string,"show_media_type": Database["public"]['Enums']["media_type"],"title": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "air_date"?: string | null,"episode_count"?: number | null,"id"?: string,"runtime_minutes"?: number | null,"season_number": number,"show_id": string,"show_media_type"?: Database["public"]['Enums']["media_type"],"title"?: string | null,"updated_at"?: string
+                    "air_date"?: string | null,"episode_count"?: number | null,"id"?: string,"overview"?: string | null,"runtime_minutes"?: number | null,"season_number": number,"show_id": string,"show_media_type"?: Database["public"]['Enums']["media_type"],"title"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "air_date"?: string | null,"episode_count"?: number | null,"id"?: string,"runtime_minutes"?: number | null,"season_number"?: number,"show_id"?: string,"show_media_type"?: Database["public"]['Enums']["media_type"],"title"?: string | null,"updated_at"?: string
+                    "air_date"?: string | null,"episode_count"?: number | null,"id"?: string,"overview"?: string | null,"runtime_minutes"?: number | null,"season_number"?: number,"show_id"?: string,"show_media_type"?: Database["public"]['Enums']["media_type"],"title"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -227,6 +227,20 @@ isOneToOne: false
                   }
                   Update: {
                     "created_at"?: string,"genre"?: string,"media_type"?: Database["public"]['Enums']["media_type"],"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"user_watch_services": {
+                  Row: {
+                    "provider_ids": (number)[],"region": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "provider_ids"?: (number)[],"region"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "provider_ids"?: (number)[],"region"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
