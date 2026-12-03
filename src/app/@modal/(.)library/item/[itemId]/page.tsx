@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { EntryDialogTitle } from "@/app/entry-dialog";
-import { ItemPanelView } from "@/app/library/item/[itemId]/item-panel";
+import { ItemPanelSkeleton, ItemPanelView } from "@/app/library/item/[itemId]/item-panel";
 
 // An in-app link to /library/item/{id} opens the panel here, in a dialog (see
 // layout.tsx) over the page it came from. A reload or a direct visit gets the
@@ -8,8 +8,8 @@ import { ItemPanelView } from "@/app/library/item/[itemId]/item-panel";
 
 export default function EntryDialogPage({ params, searchParams }: PageProps<"/library/item/[itemId]">) {
   return (
-    // Reads the session, so it renders at request time.
-    <Suspense>
+    // Reads the session, so it renders at request time. The skeleton opens the dialog at once.
+    <Suspense fallback={<ItemPanelSkeleton titleAs={EntryDialogTitle} />}>
       <Panel params={params} searchParams={searchParams} />
     </Suspense>
   );

@@ -52,33 +52,36 @@ export async function ItemPanelView({
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [library, notes, lists] = await Promise.all([
+  // Side by side, not one after another: each is a round trip to the database.
+  // The item's extras and provider id are asked for before the library says
+  // what the item is, and used below only when it allows; nothing is shown
+  // before the 404 check.
+  const [library, notes, [lists, memberships], providerId, allExtras, watchSettings] = await Promise.all([
     getMyLibrary(supabase, user.id),
     getMyNotes(supabase, user.id),
-    getMyLists(supabase, user.id),
+    getMyLists(supabase, user.id).then(
+      async (lists) => [lists, await getListMemberships(supabase, lists.map((l) => l.id))] as const,
+    ),
+    // The season picker's TMDB id, for a catalogue show (the panel data does not carry it).
+    supabase
+      .from("items")
+      .select("provider_id")
+      .eq("id", itemId)
+      .maybeSingle()
+      .then(({ data }) => data?.provider_id ?? null),
+    getItemExtras(supabase, itemId),
+    getWatchSettings(supabase, user.id),
   ]);
   const panel = itemPanel(library, itemId);
   if (!panel) notFound();
-  const catalogueItem = !panel.manual;
-  const [memberships, extras, watchSettings] = await Promise.all([
-    getListMemberships(
-      supabase,
-      lists.map((l) => l.id),
-    ),
-    catalogueItem ? getItemExtras(supabase, itemId) : Promise.resolve(null),
-    getWatchSettings(supabase, user.id),
-  ]);
+  const tmdbId = panel.mediaType === "show" && !panel.manual ? providerId : null;
+  // Synopses and where to watch are for catalogue items only.
+  const extras = panel.manual ? null : allExtras;
   const reached = panel.entries
     .filter((e) => e.seasonNumber !== null && REACHED_STATUSES.includes(e.status))
     .map((e) => e.seasonNumber!);
   const watchProviders =
     extras?.watchProviders && (panel.mediaType === "movie" || panel.mediaType === "show") ? extras.watchProviders : null;
-  // The catalogue show's TMDB id, for the season picker (the panel data does not carry it).
-  let tmdbId: string | null = null;
-  if (panel.mediaType === "show" && !panel.manual) {
-    const { data } = await supabase.from("items").select("provider_id").eq("id", itemId).maybeSingle();
-    tmdbId = data?.provider_id ?? null;
-  }
   // After the session reads, so this is request time.
   const today = new Date().toISOString().slice(0, 10);
   const removing = panel.entries.find((e) => e.entryId === remove)?.entryId ?? null;
@@ -258,6 +261,32 @@ export async function ItemPanelView({
 
       {panel.manual && <RetagForm itemId={panel.itemId} mediaType={panel.mediaType} />}
     </article>
+  );
+}
+
+/**
+ * What the panel shows while it loads, so a tile's dialog opens at once. Its
+ * title is for screen readers only, and also names the dialog until the real
+ * one arrives. Nothing in it moves under reduced motion.
+ */
+export function ItemPanelSkeleton({
+  titleAs: Title = "h1",
+}: {
+  titleAs?: "h1" | "h2" | ComponentType<{ className?: string; children: ReactNode }>;
+}) {
+  const bar = "rounded-md bg-muted motion-safe:animate-pulse";
+  return (
+    <div aria-busy="true" className="flex min-w-0 flex-col gap-6">
+      <Title className="sr-only">Loading…</Title>
+      <div aria-hidden="true" className="flex items-start gap-4">
+        <div className={`h-[180px] w-[120px] shrink-0 ${bar}`} />
+        <div className="flex min-w-0 flex-1 flex-col gap-3 pt-1">
+          <div className={`h-7 w-3/4 ${bar}`} />
+          <div className={`h-4 w-20 ${bar}`} />
+        </div>
+      </div>
+      <div aria-hidden="true" className={`h-28 w-full rounded-xl ${bar}`} />
+    </div>
   );
 }
 
