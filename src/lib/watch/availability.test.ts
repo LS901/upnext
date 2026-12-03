@@ -70,3 +70,12 @@ test("regionName names a country and falls back to the code", () => {
   expect(regionName("GB")).toBe("United Kingdom");
   expect(regionName("zz1")).toBe("zz1");
 });
+
+test("a saved service not offered in the current region never matches and is never yours", () => {
+  // 10 is only offered in US; it is saved, and (oddly) listed in GB's data.
+  const wp: WatchProviders = { GB: { ...empty, flatrate: [10] }, US: { ...empty, flatrate: [10] } };
+  expect(servicesFor(CATALOGUE, "GB").some((p) => p.id === 10)).toBe(false);
+  expect(matchOnServices({ GB: { ...empty }, US: { ...empty, flatrate: [10] } }, "GB", [10])).toBeNull();
+  const rows = providerRows(wp, "GB", CATALOGUE, [10]);
+  expect(rows?.stream.map((c) => [c.id, c.yours])).toEqual([[10, false]]);
+});

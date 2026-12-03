@@ -22,7 +22,8 @@ async function cachedCatalogue(): Promise<Outcome> {
       const seen = byId.get(p.id);
       byId.set(p.id, seen ? { ...seen, priorities: { ...p.priorities, ...seen.priorities } } : p);
     }
-    out = { ok: true, value: [...byId.values()] };
+    // An empty catalogue is as useless as a failed one: treat it as unavailable and retry soon.
+    out = byId.size > 0 ? { ok: true, value: [...byId.values()] } : { ok: false, status: null };
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
     out = { ok: false, status: err.status };

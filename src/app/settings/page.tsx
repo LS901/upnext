@@ -15,19 +15,11 @@ import { regionsOf, servicesFor } from "@/lib/watch/availability";
 import { getWatchCatalogue } from "@/lib/watch/catalogue";
 import { getWatchSettings } from "@/lib/watch/settings";
 import type { WatchProvider } from "@/lib/providers/types";
+import { sectionErrors, WATCH_DOWN } from "./errors";
 import { pinGenre, setLibraryPrivate, setUsername, setWatchServices, unpinGenre } from "./actions";
 import { setYoutubePlaylist, syncYoutubeNow } from "./youtube-actions";
 
 export const metadata: Metadata = { title: "Settings" };
-
-const WATCH_DOWN = "Streaming services can't be loaded right now. Try again later.";
-
-const ERRORS: Record<string, string> = {
-  username: "Use 3 to 30 lowercase letters, numbers or hyphens, starting and ending with a letter or number.",
-  "username-taken": "That username is taken. Try another.",
-  "watch-region": "Pick a country from the list.",
-  "watch-down": WATCH_DOWN,
-};
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
@@ -47,7 +39,7 @@ async function Settings({ searchParams }: Pick<PageProps<"/settings">, "searchPa
   if (!user) redirect("/login");
 
   const params = await searchParams;
-  const error = ERRORS[[params.error].flat()[0] ?? ""] ?? null;
+  const errors = sectionErrors([params.error].flat()[0]);
   const youtubeNotice = youtubeMessage([params.youtube].flat()[0], [params.added].flat()[0]);
   const supabase = await createClient();
   const [entries, pins, profile, playlist, watch, catalogue] = await Promise.all([
@@ -64,9 +56,9 @@ async function Settings({ searchParams }: Pick<PageProps<"/settings">, "searchPa
 
   return (
     <div className="mt-6 flex flex-col gap-10">
-      <Profile username={user.username} error={error} />
+      <Profile username={user.username} error={errors.profile} />
       <Privacy isPrivate={profile.data.library_private} />
-      <WatchServices catalogue={catalogue} region={watch.region} serviceIds={watch.serviceIds} error={error} />
+      <WatchServices catalogue={catalogue} region={watch.region} serviceIds={watch.serviceIds} error={errors.watch} />
       <YouTube playlistId={playlist.data?.playlist_id ?? null} notice={youtubeNotice} />
       <GenrePins pins={pins} options={Object.fromEntries(REC_TYPES.map((t, i) => [t, options[i]])) as Record<RecType, string[]>} />
     </div>
@@ -181,8 +173,7 @@ function WatchServices({
   serviceIds: number[];
   error: string | null;
 }) {
-  const watchError = error === ERRORS["watch-region"] || error === WATCH_DOWN ? error : null;
-  const message = catalogue ? watchError : WATCH_DOWN;
+  const message = catalogue ? error : WATCH_DOWN;
   const regions = catalogue ? regionsOf(catalogue) : [];
   const services = catalogue ? servicesFor(catalogue, region) : [];
   return (

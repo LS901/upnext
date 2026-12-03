@@ -57,7 +57,7 @@ export function providerRows(
     [...new Set(ids)]
       .flatMap((id) => {
         const p = byId.get(id);
-        return p ? [{ p, chip: { id, name: p.name, logoUrl: tmdbImageUrl(p.logoPath, "w92"), yours: mine.has(id) } }] : [];
+        return p ? [{ p, chip: { id, name: p.name, logoUrl: tmdbImageUrl(p.logoPath, "w92"), yours: mine.has(id) && p.priorities[region] !== undefined } }] : [];
       })
       .sort(
         (a, b) =>
