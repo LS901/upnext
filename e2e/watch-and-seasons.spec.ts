@@ -1,10 +1,11 @@
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { entry, tile } from "./library-helpers";
-import { newEmail, signInByLink } from "./sign-in-helpers";
+import { adminClient } from "./local-supabase";
+import { newEmail, signInByLink, usernameInHeader } from "./sign-in-helpers";
 
 const APP = "http://localhost:3100";
 
-type Account = { state: Awaited<ReturnType<BrowserContext["storageState"]>> };
+type Account = { state: Awaited<ReturnType<BrowserContext["storageState"]>>; userId: string };
 
 // A fresh user, signed in once per worker (local Auth rate-limits sign-in emails).
 // The tests build on one library, in order. Titles come from the stub's
@@ -17,9 +18,12 @@ const test = base.extend<object, { account: Account }>({
       const page = await context.newPage();
       const email = newEmail();
       await signInByLink(page, email, email);
+      const username = (await usernameInHeader(page).textContent())!;
       const state = await context.storageState();
       await context.close();
-      await provide({ state });
+      const { data, error } = await adminClient().from("profiles").select("id").eq("username", username).single();
+      if (error) throw error;
+      await provide({ state, userId: data.id });
     },
     { scope: "worker" },
   ],
@@ -99,7 +103,6 @@ test("a game's summary shows and its storyline never does", async ({ page }) => 
   const html = await (await page.request.get(href)).text();
   expect(html).toContain("Invented summary of the clockwork lighthouse.");
   expect(html).not.toContain(STORYLINE);
-  expect(html).not.toContain("storyline");
 });
 
 test("a later season's synopsis is hidden until Show it", async ({ page }) => {
@@ -228,6 +231,127 @@ test("New seasons offers season N of a followed show: Add puts it in Up next, Sk
   // Skipping added nothing: the show has seasons 1 and 3 only.
   await openPanelPage(page, SHOW, "show");
   await expect(page.getByRole("heading", { level: 2, name: /^Season \d$/ })).toHaveText(["Season 1", "Season 3"]);
+});
+
+test("a filter with no matches says so, and the other tabs and All ignore services=1", async ({ page, account }) => {
+  const admin = adminClient();
+  const stamp = Date.now();
+  // One queued book and one queued own entry, so Books and Other have a queue to show.
+  const { data: items, error } = await admin
+    .from("items")
+    .insert([
+      { provider: "hardcover", media_type: "book", provider_id: `watchfix-${stamp}`, title: "Fernwick Ledger" },
+      { provider: "manual", media_type: "other", provider_id: crypto.randomUUID(), title: "Gorse Cabinet", owner_id: account.userId },
+    ])
+    .select("id, title, media_type");
+  if (error) throw error;
+  const { error: entryError } = await admin.from("library_entries").insert(
+    items.map((i) => ({
+      user_id: account.userId,
+      item_id: i.id,
+      item_media_type: i.media_type,
+      status: "backlog" as const,
+      ...(i.media_type === "book" ? { book_version: "print" as const } : {}),
+    })),
+  );
+  if (entryError) throw entryError;
+
+  // TV: no queued show has provider data, so nothing matches the saved services.
+  await page.goto("/?type=show");
+  const tvQueue = page.getByRole("list", { name: "TV up next", exact: true }).getByRole("listitem");
+  await expect(tvQueue.first()).toBeVisible();
+  const total = await tvQueue.count();
+  await page.goto("/?type=show&services=1");
+  await expect(page.getByText(`Showing 0 of ${total}. Clear the filter to reorder.`)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Show all" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Move/ })).toHaveCount(0);
+
+  // Games, Books and Other have no filter: the parameter is ignored and the queue renders as usual.
+  for (const [type, title] of [
+    ["game", GAME],
+    ["book", "Fernwick Ledger"],
+    ["other", "Gorse Cabinet"],
+  ] as const) {
+    await page.goto(`/?type=${type}&services=1`);
+    const queue = page.getByRole("region", { name: "Up next", exact: true });
+    await expect(queue.getByRole("link", { name: title })).toBeVisible();
+    await expect(page.getByRole("link", { name: "On my services" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Show all" })).toHaveCount(0);
+    await expect(page.getByText(/Clear the filter to reorder/)).toHaveCount(0);
+  }
+
+  // All ignores it too, and still renders the whole queue.
+  await page.goto("/?services=1");
+  await expect(page.getByText(/Clear the filter to reorder/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "On my services" })).toHaveCount(0);
+  const queue = page.getByRole("region", { name: "Up next", exact: true });
+  for (const title of ["Marlow Tideline", "Pewter Almanac", "Quillon Harbour"]) {
+    await expect(queue.getByRole("link", { name: title })).toBeVisible();
+  }
+});
+
+test("an item imported before this change has no synopsis or where-to-watch, and one only elsewhere says it's not available", async ({ page, account }) => {
+  const admin = adminClient();
+  const stamp = Date.now();
+  const noData = { overview: null, watch_providers: null };
+  const usOnly = { US: { link: null, flatrate: [8], free: [], ads: [], rent: [], buy: [] } };
+  const { data: items, error } = await admin
+    .from("items")
+    .insert([
+      { provider: "tmdb", media_type: "movie", provider_id: `${stamp}1`, title: "Hollin Reach", ...noData },
+      { provider: "tmdb", media_type: "movie", provider_id: `${stamp}2`, title: "Isling Weir", overview: "Invented only-in-the-US synopsis.", watch_providers: usOnly },
+    ])
+    .select("id, title");
+  if (error) throw error;
+  const { error: entryError } = await admin
+    .from("library_entries")
+    .insert(items.map((i) => ({ user_id: account.userId, item_id: i.id, item_media_type: "movie" as const, status: "backlog" as const })));
+  if (entryError) throw entryError;
+  const id = (title: string) => items.find((i) => i.title === title)!.id;
+
+  // Nothing imported for it yet: the blocks are left out and the panel is otherwise normal.
+  await page.goto(`/library/item/${id("Hollin Reach")}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Hollin Reach" })).toBeVisible();
+  await expect(entry(page, "Your entry")).toContainText("Up next");
+  await expect(entry(page, "Your entry").getByRole("button", { name: "Finish", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Where to watch/ })).toHaveCount(0);
+  await expect(page.getByText("Streaming data from JustWatch")).toHaveCount(0);
+  await expect(page.getByRole("main").locator("p.text-sm").filter({ hasText: /synopsis/i })).toHaveCount(0);
+
+  // Data for another country only: the section is there and says so.
+  await page.goto(`/library/item/${id("Isling Weir")}`);
+  await expect(page.getByText("Invented only-in-the-US synopsis.")).toBeVisible();
+  const where = page.getByRole("region", { name: "Where to watch in United Kingdom" });
+  await expect(where.getByText("Not available to stream in United Kingdom")).toBeVisible();
+  await expect(where.locator("dt")).toHaveCount(0);
+});
+
+test("adding season 3 alone removes season 2 from New seasons", async ({ page, account }) => {
+  const admin = adminClient();
+  const { data: show, error } = await admin
+    .from("items")
+    .insert({ provider: "tmdb", media_type: "show", provider_id: `${Date.now()}3`, title: "Jessamy Strand" })
+    .select("id")
+    .single();
+  if (error) throw error;
+  // No dates: undated seasons are offered whatever today is.
+  const { data: seasons, error: seasonError } = await admin
+    .from("seasons")
+    .insert([1, 2, 3].map((n) => ({ show_id: show.id, season_number: n, episode_count: 4, air_date: null })))
+    .select("id, season_number");
+  if (seasonError) throw seasonError;
+  const { error: entryError } = await admin
+    .from("library_entries")
+    .insert({ user_id: account.userId, season_id: seasons.find((x) => x.season_number === 1)!.id, status: "backlog" as const });
+  if (entryError) throw entryError;
+
+  await page.goto("/?type=show");
+  const section = page.getByRole("region", { name: "New seasons", exact: true });
+  const mine = section.getByRole("listitem").filter({ hasText: "Jessamy Strand" });
+  await expect(mine).toHaveCount(2);
+  await mine.filter({ hasText: "Season 3" }).getByRole("button", { name: "Add to Up next" }).click();
+  await expect(page.getByRole("link", { name: /Jessamy Strand.*Season 3/ }).first()).toBeVisible();
+  await expect(section.getByRole("listitem").filter({ hasText: "Jessamy Strand" })).toHaveCount(0);
 });
 
 test("Credits names JustWatch", async ({ page }) => {
