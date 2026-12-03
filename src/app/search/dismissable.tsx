@@ -65,7 +65,10 @@ export function Dismissable({ suggestion, children }: { suggestion: Suggestion; 
           }}
         >
           <Fields suggestion={suggestion} hidden="0" />
-          <SubmitButton variant="secondary">Undo</SubmitButton>
+          {/* Named for its title, so several Undos in a row tell apart. */}
+          <SubmitButton variant="secondary" label={`Undo hiding ${suggestion.title}`}>
+            Undo
+          </SubmitButton>
         </form>
       </div>
     );
@@ -88,13 +91,17 @@ export function Dismissable({ suggestion, children }: { suggestion: Suggestion; 
   );
 }
 
-/** The card's Not interested button: an icon in its corner, named for the title. */
+/**
+ * The card's Not interested button: an icon in its corner, named for the
+ * title, with the same words as a tooltip. Render it after the card's content,
+ * so keyboard users reach the title and Add first.
+ */
 export function DismissButton() {
   const ctx = useContext(DismissContext);
   if (!ctx) return null;
   const { suggestion, action, onSubmit, focusRef } = ctx;
   return (
-    <form ref={focusRef} action={action} onSubmit={onSubmit} className="absolute top-1 right-1">
+    <form ref={focusRef} action={action} onSubmit={onSubmit} title="Not interested" className="absolute top-1 right-1">
       <Fields suggestion={suggestion} hidden="1" />
       <SubmitButton variant="ghost" size="icon" label={`Not interested in ${suggestion.title}`}>
         <EyeOff aria-hidden="true" className="text-muted-foreground" />

@@ -490,14 +490,25 @@ test.describe("a dashboard per type", () => {
     expect(data).toHaveLength(1);
   });
 
-  test("Not interested works on Home's rows too, and the film stays gone", async ({ page }) => {
+  test("Not interested works on Home's rows too, and the film stays gone", async ({ page, account }) => {
     await page.goto("/?type=movie");
     const horror = section(page, "Recommended").getByRole("region", { name: "Horror films you might like", exact: true });
     await expect(horror).toBeVisible(SLOW);
     const cinder = rows(horror).filter({ has: page.getByRole("heading", { name: "Cinder Well", exact: true }) });
     await cinder.getByRole("button", { name: "Not interested in Cinder Well", exact: true }).click();
     await expect(horror.getByRole("status")).toHaveText("Hidden from suggestions");
-    await expect(horror.getByRole("button", { name: "Undo", exact: true })).toBeFocused();
+    await expect(horror.getByRole("button", { name: "Undo hiding Cinder Well", exact: true })).toBeFocused();
+    // The slot changes before the save lands: wait for the row in the database before reloading.
+    await expect
+      .poll(async () => {
+        const { data, error } = await adminClient()
+          .from("dismissed_suggestions")
+          .select("provider_id")
+          .eq("user_id", account.userId);
+        if (error) throw error;
+        return data.map((d) => d.provider_id);
+      })
+      .toEqual(["9304"]);
 
     await page.reload();
     await expect(horror).toBeVisible(SLOW);

@@ -84,7 +84,6 @@ export function ResultCard({
 }) {
   const card = (
     <Card size="sm" className={cn("relative flex-row items-center gap-4 px-4", className && "h-full")}>
-      {dismissable && <DismissButton />}
       {/* Wrapped so the img isn't the Card's first child: Card treats that as a full-bleed cover (no top padding). */}
       <div className="shrink-0">
         <Poster url={r.imageUrl} title={r.title} size="md" mediaType={r.mediaType} />
@@ -124,6 +123,8 @@ export function ResultCard({
           )}
         </div>
       </div>
+      {/* Last in the card, so it comes after the title and Add in tab order; it sits in the corner. */}
+      {dismissable && <DismissButton />}
     </Card>
   );
   return (

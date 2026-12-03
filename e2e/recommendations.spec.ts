@@ -144,7 +144,7 @@ test("Not interested hides a suggestion for good, with Undo, and the row fills f
   await expect(card(page, "Tallow Ward", horror)).toHaveCount(0);
 
   const notInterested = horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true });
-  const undo = horror.getByRole("button", { name: "Undo", exact: true });
+  const undo = horror.getByRole("button", { name: "Undo hiding Moth Parlour", exact: true });
   await notInterested.click();
   await expect(horror.getByRole("status")).toHaveText("Hidden from suggestions");
   // The row doesn't move under the user, and focus lands on Undo.
