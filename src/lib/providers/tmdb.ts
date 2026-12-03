@@ -114,14 +114,15 @@ export async function getTmdbGenres(mediaType: "movie" | "show"): Promise<Genre[
 }
 
 /**
- * The most popular movies or shows in one genre (one page, at most 20). The
- * request carries only the genre id (INV-006).
+ * The most popular movies or shows in one genre: one page of at most 20, the
+ * first by default. The request carries only the genre id and the page (INV-006).
  */
-export async function discoverTmdb(mediaType: "movie" | "show", genreId: string): Promise<SearchResult[]> {
+export async function discoverTmdb(mediaType: "movie" | "show", genreId: string, page = 1): Promise<SearchResult[]> {
   const body = await tmdbGet(`/discover/${mediaType === "movie" ? "movie" : "tv"}`, {
     with_genres: genreId,
     sort_by: "popularity.desc",
     include_adult: "false",
+    page: String(page),
   });
   return resultsOf(body).flatMap((r) => toResult(r, mediaType) ?? []);
 }

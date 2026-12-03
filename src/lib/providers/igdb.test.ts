@@ -262,7 +262,7 @@ test("discover asks for one genre by rating count, and maps games like a search"
     { provider: "igdb", providerId: "5002", mediaType: "game", title: "Undated Game", year: null, imageUrl: null },
   ]);
   expect(String(igdbCalls(fn)[0][1]?.body)).toBe(
-    "fields name,first_release_date,cover.image_id; where genres = (9); sort total_rating_count desc; limit 20;",
+    "fields name,first_release_date,cover.image_id; where genres = (9); sort total_rating_count desc; limit 60;",
   );
 });
 

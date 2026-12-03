@@ -4,11 +4,17 @@ import { logProviderFailure } from "@/app/search/shared";
 import { discoverHardcover } from "@/lib/providers/hardcover";
 import { discoverIgdb, getIgdbGenres } from "@/lib/providers/igdb";
 import { discoverTmdb, getTmdbGenres } from "@/lib/providers/tmdb";
+import { itemKey } from "@/lib/library/in-library";
 import { ProviderError, type Genre, type Provider, type SearchResult } from "@/lib/providers/types";
 import type { RecType } from "./genres";
 
-/** A provider's suggestions per genre, before the page drops the ones the user owns. */
-export const SUGGESTION_LIMIT = 20;
+/**
+ * A provider's suggestions per genre, before the page drops the ones the user
+ * owns or has dismissed: deep enough that a row keeps filling as they go.
+ */
+export const SUGGESTION_LIMIT = 60;
+/** TMDB gives 20 a page, so this many pages make its pool. */
+const TMDB_PAGES = 3;
 
 // Every cache below is keyed on its arguments alone: a media type and a genre,
 // never the user, so no user data reaches a provider and one user's cache entry
@@ -58,12 +64,32 @@ async function cachedSuggestions(mediaType: RecType, genre: string): Promise<Out
       out = genres;
     } else {
       const id = genres.value.find((g) => g.name === genre)?.id;
-      out = id === undefined ? { ok: true, value: [] } : await attempt(() => (mediaType === "game" ? discoverIgdb(id) : discoverTmdb(mediaType, id)));
+      out =
+        id === undefined
+          ? { ok: true, value: [] }
+          : await attempt(() => (mediaType === "game" ? discoverIgdb(id) : discoverTmdbPages(mediaType, id)));
     }
   }
   if (out.ok) cacheLife(TWELVE_HOURS);
   else cacheLife("seconds");
   return out;
+}
+
+/**
+ * TMDB's first pages, in order, each title once (popularity shifts between
+ * requests, so a title can land on two pages). Any page failing fails the
+ * whole pool, so a partial one is never cached for 12 hours.
+ */
+async function discoverTmdbPages(mediaType: "movie" | "show", genreId: string): Promise<SearchResult[]> {
+  const pages = Array.from({ length: TMDB_PAGES }, (_, i) => i + 1);
+  const results = (await Promise.all(pages.map((page) => discoverTmdb(mediaType, genreId, page)))).flat();
+  const seen = new Set<string>();
+  return results.filter((r) => {
+    const key = itemKey(r.provider, r.mediaType, r.providerId);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 const failed = (out: { provider: Provider; status: number | null }) =>

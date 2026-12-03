@@ -204,12 +204,12 @@ export async function getIgdbGenres(): Promise<Genre[]> {
   });
 }
 
-/** The games in one genre with the most ratings (at most 20). The request carries only the genre id (INV-006). */
+/** The games in one genre with the most ratings (at most 60). The request carries only the genre id (INV-006). */
 export async function discoverIgdb(genreId: string): Promise<SearchResult[]> {
   if (!/^\d+$/.test(genreId)) throw new ProviderError("igdb", null, "igdb genre id must be numeric");
   const rows = await igdbPost(
     "/games",
-    `fields name,first_release_date,cover.image_id; where genres = (${genreId}); sort total_rating_count desc; limit 20;`,
+    `fields name,first_release_date,cover.image_id; where genres = (${genreId}); sort total_rating_count desc; limit 60;`,
   );
   return toResults(rows);
 }

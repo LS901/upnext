@@ -64,8 +64,10 @@ beforeEach(() => {
       if (url.href.startsWith(TWITCH)) return json({ access_token: "tok", expires_in: 3600 });
       if (url.href.startsWith(TMDB)) {
         const path = url.pathname.replace("/3", "");
-        if (failures[path]) return json({}, failures[path]);
-        const route = tmdbRoutes[path];
+        const failed = failures[`${path}#${url.searchParams.get("page")}`] ?? failures[path];
+        if (failed) return json({}, failed);
+        // A route for one page ("/discover/movie#2") wins over the path's own.
+        const route = tmdbRoutes[`${path}#${url.searchParams.get("page")}`] ?? tmdbRoutes[path];
         return route === undefined ? json({}, 404) : json(route);
       }
       if (url.href.startsWith(IGDB)) {
@@ -119,7 +121,7 @@ test("a game genre goes to IGDB as its id, by rating count", async () => {
   expect(results.map((r) => r.title)).toEqual(["Lantern Keep", "Undated Game"]);
   expect(igdbBodies()).toEqual([
     "fields name; limit 500;",
-    "fields name,first_release_date,cover.image_id; where genres = (9); sort total_rating_count desc; limit 20;",
+    "fields name,first_release_date,cover.image_id; where genres = (9); sort total_rating_count desc; limit 60;",
   ]);
 });
 
@@ -127,7 +129,7 @@ test("a book genre is a Hardcover search on the genres field", async () => {
   const results = await suggestByGenre("book", "Fantasy");
   expect(results.map((r) => r.title)).toEqual(["The Glass Orchard", "Quiet Harbour"]);
   const query = JSON.parse(captured[0].body!).query as string;
-  expect(query).toContain('search(query: "Fantasy", query_type: "book", per_page: 20, fields: "genres"');
+  expect(query).toContain('search(query: "Fantasy", query_type: "book", per_page: 60, fields: "genres"');
 });
 
 test("a genre the provider doesn't list gives no suggestions and no discover request", async () => {
@@ -135,11 +137,34 @@ test("a genre the provider doesn't list gives no suggestions and no discover req
   expect(tmdbCalls().map((u) => u.pathname)).toEqual(["/3/genre/movie/list"]);
 });
 
-test("at most 20 suggestions", async () => {
-  const many = Array.from({ length: 25 }, (_, i) => ({ id: 9500 + i, title: `Invented Film ${i}`, release_date: "2020-01-01" }));
-  tmdbRoutes["/discover/movie"] = { results: many };
-  expect(SUGGESTION_LIMIT).toBe(20);
-  expect(await suggestByGenre("movie", "Horror")).toHaveLength(20);
+const films = (from: number, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ id: 9500 + from + i, title: `Invented Film ${from + i}`, release_date: "2020-01-01" }));
+
+test("TMDB's first three pages make one pool, in page order, each title once", async () => {
+  tmdbRoutes["/discover/movie#1"] = { results: films(0, 20) };
+  // Popularity shifts between requests, so a title can turn up on two pages.
+  tmdbRoutes["/discover/movie#2"] = { results: [...films(19, 1), ...films(20, 19)] };
+  tmdbRoutes["/discover/movie#3"] = { results: films(39, 20) };
+  const results = await suggestByGenre("movie", "Horror");
+  expect(results.map((r) => r.title)).toEqual(films(0, 59).map((f) => f.title));
+  const pages = tmdbCalls().filter((u) => u.pathname === "/3/discover/movie").map((u) => u.searchParams.get("page"));
+  expect(pages.sort()).toEqual(["1", "2", "3"]);
+});
+
+test("a failing later page fails the whole genre, so a partial pool is never cached for 12 hours", async () => {
+  failures["/discover/movie#2"] = 503;
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await suggestByGenre("movie", "Horror")).toEqual([]);
+  expect(error.mock.calls).toEqual([["TMDB request failed (status 503)"]]);
+  expect(cache.cacheLife).not.toHaveBeenCalledWith(expect.objectContaining({ revalidate: TWELVE_HOURS }));
+});
+
+test("at most 60 suggestions", async () => {
+  tmdbRoutes["/discover/movie"] = { results: films(0, 20) };
+  tmdbRoutes["/discover/movie#2"] = { results: films(20, 20) };
+  tmdbRoutes["/discover/movie#3"] = { results: films(40, 25) };
+  expect(SUGGESTION_LIMIT).toBe(60);
+  expect(await suggestByGenre("movie", "Horror")).toHaveLength(60);
 });
 
 test("success is cached for 12 hours", async () => {
@@ -175,7 +200,7 @@ test("INV-006: recommendation requests carry a genre and nothing about the user"
     for (const secret of [USER_ID, EMAIL, "fern.calder"]) expect(everything).not.toContain(secret);
     if (req.url.href.startsWith(TMDB)) {
       const allowed = req.url.pathname.startsWith("/3/discover/")
-        ? ["include_adult", "sort_by", "with_genres"]
+        ? ["include_adult", "page", "sort_by", "with_genres"]
         : [];
       expect([...req.url.searchParams.keys()].sort()).toEqual(allowed);
     }

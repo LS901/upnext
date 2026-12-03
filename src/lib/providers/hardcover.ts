@@ -145,7 +145,7 @@ export async function searchHardcover(query: string): Promise<SearchResult[]> {
  */
 export async function discoverHardcover(genre: string): Promise<SearchResult[]> {
   const data = await hardcoverQuery(
-    `{ search(query: "${escapeLiteral(genre)}", query_type: "book", per_page: 20, fields: "genres", weights: "1", typos: "0", sort: "users_count:desc") { results } }`,
+    `{ search(query: "${escapeLiteral(genre)}", query_type: "book", per_page: 60, fields: "genres", weights: "1", typos: "0", sort: "users_count:desc") { results } }`,
     searchMaxWaitMs(),
   );
   return searchResults(data);
