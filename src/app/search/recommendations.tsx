@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { bookVersionsInLibrary, inLibrary, itemKey, type BookVersion } from "@/lib/library/in-library";
 import { rowsFor, rowTitle, type GenreRow } from "@/lib/recommendations/genres";
-import { getGenreEntries, getPins } from "@/lib/recommendations/library";
+import { dismissedAmong, getGenreEntries, getPins } from "@/lib/recommendations/library";
 import { suggestByGenre } from "@/lib/recommendations/suggest";
 import type { SearchResult } from "@/lib/providers/types";
 import { createClient } from "@/lib/supabase/server";
@@ -63,12 +63,16 @@ export async function Row({
   const supabase = await createClient();
   const keyOf = (r: SearchResult) => itemKey(r.provider, r.mediaType, r.providerId);
   const isBook = row.mediaType === "book";
-  const [owned, versions] = await Promise.all([
+  const [owned, versions, dismissed] = await Promise.all([
     isBook ? new Set<string>() : inLibrary(supabase, userId, suggestions.map(keyOf)),
     isBook ? bookVersionsInLibrary(supabase, userId, suggestions.map((r) => r.providerId)) : new Map<string, Set<BookVersion>>(),
+    dismissedAmong(supabase, userId, suggestions),
   ]);
-  // Never anything already in the library: a book counts as owned in either version.
-  const shown = suggestions.filter((r) => !owned.has(keyOf(r)) && !versions.has(r.providerId)).slice(0, SHOWN_PER_ROW);
+  // Never anything already in the library (a book counts as owned in either
+  // version) or that the user said Not interested to; the rest of the pool fills in.
+  const shown = suggestions
+    .filter((r) => !owned.has(keyOf(r)) && !versions.has(r.providerId) && !dismissed.has(keyOf(r)))
+    .slice(0, SHOWN_PER_ROW);
   if (!shown.length) return null;
 
   const title = rowTitle(row.mediaType, row.genre);
@@ -91,6 +95,7 @@ export async function Row({
             heading={compact ? "h4" : "h3"}
             className={compact ? "w-64 shrink-0" : "w-72 shrink-0"}
             returnTo={returnTo}
+            dismissable
           />
         ))}
       </ul>

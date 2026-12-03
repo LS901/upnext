@@ -57,6 +57,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"dismissed_suggestions": {
+                  Row: {
+                    "created_at": string,"media_type": Database["public"]['Enums']["media_type"],"provider": Database["public"]['Enums']["provider"],"provider_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"media_type": Database["public"]['Enums']["media_type"],"provider": Database["public"]['Enums']["provider"],"provider_id": string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"media_type"?: Database["public"]['Enums']["media_type"],"provider"?: Database["public"]['Enums']["provider"],"provider_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"entry_notes": {
                   Row: {
                     "body": string,"entry_id": string,"updated_at": string,"user_id": string

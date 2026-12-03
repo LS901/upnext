@@ -1,8 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { itemKey, type ItemKey } from "@/lib/library/in-library";
 import type { EntryStatus } from "@/lib/library/status";
+import type { SearchResult } from "@/lib/providers/types";
 import type { Database } from "@/lib/supabase/database.types";
-import { fetchAll } from "@/lib/supabase/fetch-all";
+import { fetchAll, fetchAllIn } from "@/lib/supabase/fetch-all";
 import type { GenreEntry, GenrePin, RecType } from "./genres";
 
 type Client = SupabaseClient<Database>;
@@ -39,6 +41,28 @@ export async function getGenreEntries(supabase: Client, userId: string): Promise
     const kept = statuses.has("in_progress") ? "in_progress" : [...statuses].find((s) => s !== "dropped");
     return { ...entry, status: kept ?? "dropped" };
   });
+}
+
+/**
+ * Which of these suggestions the user has dismissed ("Not interested"), as
+ * item keys. Filtered to `userId` like every user query; the ids go to our own
+ * database only, never a provider (INV-006).
+ */
+export async function dismissedAmong(supabase: Client, userId: string, suggestions: readonly SearchResult[]): Promise<Set<ItemKey>> {
+  const ids = [...new Set(suggestions.map((s) => s.providerId))];
+  if (!ids.length) return new Set();
+  const rows = await fetchAllIn(ids, (chunk, from, to) =>
+    supabase
+      .from("dismissed_suggestions")
+      .select("provider, media_type, provider_id")
+      .eq("user_id", userId)
+      .in("provider_id", chunk)
+      .order("provider_id")
+      .order("provider")
+      .order("media_type")
+      .range(from, to),
+  );
+  return new Set(rows.map((r) => itemKey(r.provider, r.media_type, r.provider_id)));
 }
 
 /** The user's genre pins, in the order pinned. Filtered to `userId` like every user query. */
