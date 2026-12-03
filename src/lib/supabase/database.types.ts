@@ -231,6 +231,34 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"youtube_playlists": {
+                  Row: {
+                    "playlist_id": string,"synced_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "playlist_id": string,"synced_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "playlist_id"?: string,"synced_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"youtube_synced_videos": {
+                  Row: {
+                    "created_at": string,"user_id": string,"video_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"user_id"?: string,"video_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"user_id"?: string,"video_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {

@@ -1,8 +1,10 @@
 // @vitest-environment node
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { createClient } from "@/lib/supabase/server";
+import { YouTubeError } from "@/lib/providers/youtube";
+import { addVideo, logSyncFailure } from "@/lib/youtube/sync";
 import { addOwnEntry } from "./actions";
 
 vi.mock("server-only", () => ({}));
@@ -14,6 +16,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/catalogue/import", () => ({ importItem: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/youtube/sync", () => ({ addVideo: vi.fn(), logSyncFailure: vi.fn() }));
 
 const USER = { id: "user-1", username: "user-abcd1234" };
 const itemInsert = vi.fn();
@@ -31,6 +34,8 @@ const own = (extra: Record<string, string | string[]> = {}) =>
 beforeEach(() => {
   vi.mocked(getCurrentUser).mockReset().mockResolvedValue(USER);
   vi.mocked(redirect).mockClear();
+  vi.mocked(addVideo).mockReset().mockResolvedValue("added");
+  vi.mocked(logSyncFailure).mockReset();
   itemInsert.mockReset().mockReturnValue({ select: () => ({ single: async () => ({ data: { id: "item-1" }, error: null }) }) });
   entryInsert.mockReset().mockResolvedValue({ error: null });
   itemDelete.mockReset().mockReturnValue({ eq: () => ({ eq: async () => ({ error: null }) }) });
@@ -136,4 +141,46 @@ test("a length note over the limit goes back with its own error, and writes noth
     "redirect:/search?q=Kestrel&exclude=book&error=own-length",
   );
   expect(itemInsert).not.toHaveBeenCalled();
+});
+
+describe("a YouTube link as the title", () => {
+  const LINK = "https://youtu.be/Ab3_de-Fg9h?si=share";
+
+  test("adds the video as an own TV entry through addVideo, as the user, whatever type was picked", async () => {
+    const client = await vi.mocked(createClient)();
+    await expect(addOwnEntry(own({ title: LINK, mediaType: "game", exclude: ["book"] }))).rejects.toThrow(
+      "redirect:/search?q=Kestrel&exclude=book&added=1",
+    );
+    expect(addVideo).toHaveBeenCalledExactlyOnceWith(client, USER.id, "Ab3_de-Fg9h");
+    expect(itemInsert).not.toHaveBeenCalled();
+    expect(entryInsert).not.toHaveBeenCalled();
+  });
+
+  test("a video already in the library is a quiet success", async () => {
+    vi.mocked(addVideo).mockResolvedValue("already");
+    await expect(addOwnEntry(own({ title: LINK }))).rejects.toThrow("added=1");
+  });
+
+  test("a video YouTube doesn't have goes back with its own error", async () => {
+    vi.mocked(addVideo).mockResolvedValue("missing");
+    await expect(addOwnEntry(own({ title: LINK }))).rejects.toThrow("redirect:/search?q=Kestrel&error=youtube-missing");
+  });
+
+  test("YouTube down goes back with its own error, logged with the status only", async () => {
+    const err = new YouTubeError(503);
+    vi.mocked(addVideo).mockRejectedValue(err);
+    await expect(addOwnEntry(own({ title: LINK }))).rejects.toThrow("redirect:/search?q=Kestrel&error=youtube-down");
+    expect(logSyncFailure).toHaveBeenCalledExactlyOnceWith(err);
+  });
+
+  test("any other failure is thrown", async () => {
+    vi.mocked(addVideo).mockRejectedValue(Object.assign(new Error("pg 42501"), { code: "42501" }));
+    await expect(addOwnEntry(own({ title: LINK }))).rejects.toThrow("pg 42501");
+  });
+
+  test("a link that isn't to a YouTube video is just a title", async () => {
+    await expect(addOwnEntry(own({ title: "https://example.com/watch?v=Ab3_de-Fg9h" }))).rejects.toThrow("added=1");
+    expect(addVideo).not.toHaveBeenCalled();
+    expect(itemInsert).toHaveBeenCalledWith(expect.objectContaining({ title: "https://example.com/watch?v=Ab3_de-Fg9h" }));
+  });
 });

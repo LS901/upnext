@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { parseTabType } from "@/lib/library/type-filter";
+import { createClient } from "@/lib/supabase/server";
+import { syncOnHome } from "@/lib/youtube/sync";
 import { Dashboard } from "./dashboard/dashboard";
 import { Landing } from "./dashboard/landing";
 
@@ -19,5 +21,8 @@ export default function Home({ searchParams }: PageProps<"/">) {
 async function HomeContent({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const user = await getCurrentUser();
   if (!user) return <Landing />;
+  // New videos from the user's YouTube playlist, at most once an hour, before the
+  // dashboard reads the library; a failure is logged and never breaks Home.
+  await syncOnHome(await createClient(), user.id);
   return <Dashboard userId={user.id} type={parseTabType((await searchParams).type)} />;
 }

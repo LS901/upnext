@@ -1,4 +1,4 @@
-// `npm run providers:check`: checks the TMDB, IGDB and Hardcover credentials in
+// `npm run providers:check`: checks the TMDB, IGDB, Hardcover and YouTube credentials in
 // .env.local with one search each. Prints only "ok" or "failed" with the HTTP
 // status, never a key or a response body.
 //
@@ -77,8 +77,17 @@ async function checkHardcover(): Promise<string> {
   }
 }
 
+async function checkYoutube(): Promise<string> {
+  // A well-known public video; the key goes in a header, never the URL.
+  const url = new URL(`${base("YOUTUBE_API_BASE_URL", "https://www.googleapis.com/youtube/v3")}/videos`);
+  url.searchParams.set("part", "id");
+  url.searchParams.set("id", "jNQXAC9IVRw");
+  const res = await fetch(url, { headers: { "X-goog-api-key": env("YOUTUBE_API_KEY"), Accept: "application/json" } });
+  return res.ok ? "ok" : failed(res);
+}
+
 let allOk = true;
-for (const [name, check] of [["TMDB", checkTmdb], ["IGDB", checkIgdb], ["Hardcover", checkHardcover]] as const) {
+for (const [name, check] of [["TMDB", checkTmdb], ["IGDB", checkIgdb], ["Hardcover", checkHardcover], ["YouTube", checkYoutube]] as const) {
   const result = await check().catch(() => "failed (network)");
   if (result !== "ok") allOk = false;
   console.log(`${name}: ${result}`);

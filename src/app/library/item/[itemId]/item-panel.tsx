@@ -82,6 +82,16 @@ export async function ItemPanelView({
             {panel.title}
           </Title>
           <p className={muted}>{TYPE_LABELS[panel.mediaType]}</p>
+          {panel.watchUrl && (
+            <a
+              href={panel.watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-fit text-sm text-accent-text underline underline-offset-4"
+            >
+              Watch on YouTube<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
         </div>
       </header>
 

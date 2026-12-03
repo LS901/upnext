@@ -88,7 +88,7 @@ async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searc
   if (addFailed === "tmdb" || addFailed === "igdb" || addFailed === "hardcover") failed.add(addFailed);
 
   const errorParam = [params.error].flat()[0];
-  const ownError = errorParam === "own-entry" ? "title" : errorParam === "own-length" ? "length" : null;
+  const ownError = isOwnError(errorParam) ? errorParam : null;
 
   return (
     <div className="mt-6 grid gap-8 md:grid-cols-[1fr_10rem]">
@@ -166,7 +166,16 @@ async function SearchContent({ searchParams }: Pick<PageProps<"/search">, "searc
 // "Add your own": an entry that isn't from a provider (Other). A native form inside
 // a <details>, so it stays quiet and works without JavaScript. The form is open
 // again after a refusal, with the message beside it.
-function OwnEntryForm({ state, error }: { state: SearchState; error: "title" | "length" | null }) {
+const OWN_ERRORS = {
+  "own-entry": `Give it a title of up to ${OWN_TITLE_MAX} characters.`,
+  "own-length": `Keep the length to ${OWN_LENGTH_MAX} characters or fewer.`,
+  "youtube-missing": "We couldn't find that video on YouTube. Check the link, and that the video isn't private.",
+  "youtube-down": "Couldn't reach YouTube right now. Try again in a minute.",
+} as const;
+type OwnError = keyof typeof OWN_ERRORS;
+const isOwnError = (value: string | undefined): value is OwnError => !!value && Object.hasOwn(OWN_ERRORS, value);
+
+function OwnEntryForm({ state, error }: { state: SearchState; error: OwnError | null }) {
   const field =
     "block h-11 w-full rounded-md border border-input bg-secondary px-3 text-foreground placeholder:text-muted-foreground lg:h-10";
   return (
@@ -181,12 +190,23 @@ function OwnEntryForm({ state, error }: { state: SearchState; error: "title" | "
         ))}
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            {error === "length" ? `Keep the length to ${OWN_LENGTH_MAX} characters or fewer.` : `Give it a title of up to ${OWN_TITLE_MAX} characters.`}
+            {OWN_ERRORS[error]}
           </p>
         )}
         <div className="flex flex-col gap-1 text-sm">
           <label htmlFor="own-title">Title</label>
-          <input id="own-title" type="text" name="title" required autoComplete="off" className={field} />
+          <input
+            id="own-title"
+            type="text"
+            name="title"
+            required
+            autoComplete="off"
+            aria-describedby="own-title-hint"
+            className={field}
+          />
+          <p id="own-title-hint" className="text-muted-foreground">
+            Or paste a YouTube video link to add the video as TV.
+          </p>
         </div>
         <div className="flex flex-col gap-1 text-sm">
           <label htmlFor="own-type">Type</label>
