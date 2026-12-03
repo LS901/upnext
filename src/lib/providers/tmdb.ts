@@ -9,6 +9,7 @@ import {
   type SearchResult,
   type SeasonDetails,
   type SeasonSummary,
+  type WatchProvider,
   type ShowSeasons,
 } from "./types";
 
@@ -271,4 +272,28 @@ export async function getTmdbDetails(
     overview: cleanOverview(d.overview),
     watchProviders: trimWatchProviders(isObject(d["watch/providers"]) ? d["watch/providers"].results : null),
   };
+}
+
+/**
+ * TMDB's worldwide streaming-service catalogue for movies or TV: each service
+ * with its display order per region. The request has no parameters, so it
+ * carries nothing about the user, not even a region (INV-006). Malformed
+ * entries are dropped.
+ */
+export async function fetchTmdbWatchProviders(kind: "movie" | "tv"): Promise<WatchProvider[]> {
+  const body = await tmdbGet(`/watch/providers/${kind}`);
+  const list = Array.isArray(body.results) ? (body.results as Json[]) : [];
+  return list.flatMap((r) => {
+    const id = typeof r?.provider_id === "number" && Number.isInteger(r.provider_id) ? r.provider_id : null;
+    const name = str(r?.provider_name);
+    if (id === null || name === null) return [];
+    const raw = r.display_priorities;
+    const priorities: Record<string, number> = {};
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const [region, n] of Object.entries(raw)) {
+        if (/^[A-Z]{2}$/.test(region) && typeof n === "number" && Number.isFinite(n)) priorities[region] = n;
+      }
+    }
+    return [{ id, name, logoPath: str(r.logo_path), priorities }];
+  });
 }

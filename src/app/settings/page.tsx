@@ -11,14 +11,22 @@ import { knownGenres, REC_TYPES, type GenrePin, type RecType } from "@/lib/recom
 import { getGenreEntries, getPins } from "@/lib/recommendations/library";
 import { genreOptions } from "@/lib/recommendations/suggest";
 import { createClient } from "@/lib/supabase/server";
-import { pinGenre, setLibraryPrivate, setUsername, unpinGenre } from "./actions";
+import { regionsOf, servicesFor } from "@/lib/watch/availability";
+import { getWatchCatalogue } from "@/lib/watch/catalogue";
+import { getWatchSettings } from "@/lib/watch/settings";
+import type { WatchProvider } from "@/lib/providers/types";
+import { pinGenre, setLibraryPrivate, setUsername, setWatchServices, unpinGenre } from "./actions";
 import { setYoutubePlaylist, syncYoutubeNow } from "./youtube-actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
+const WATCH_DOWN = "Streaming services can't be loaded right now. Try again later.";
+
 const ERRORS: Record<string, string> = {
   username: "Use 3 to 30 lowercase letters, numbers or hyphens, starting and ending with a letter or number.",
   "username-taken": "That username is taken. Try another.",
+  "watch-region": "Pick a country from the list.",
+  "watch-down": WATCH_DOWN,
 };
 
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
@@ -42,11 +50,13 @@ async function Settings({ searchParams }: Pick<PageProps<"/settings">, "searchPa
   const error = ERRORS[[params.error].flat()[0] ?? ""] ?? null;
   const youtubeNotice = youtubeMessage([params.youtube].flat()[0], [params.added].flat()[0]);
   const supabase = await createClient();
-  const [entries, pins, profile, playlist] = await Promise.all([
+  const [entries, pins, profile, playlist, watch, catalogue] = await Promise.all([
     getGenreEntries(supabase, user.id),
     getPins(supabase, user.id),
     supabase.from("profiles").select("library_private").eq("id", user.id).single(),
     supabase.from("youtube_playlists").select("playlist_id").eq("user_id", user.id).maybeSingle(),
+    getWatchSettings(supabase, user.id),
+    getWatchCatalogue(),
   ]);
   if (profile.error) throw profile.error;
   if (playlist.error) throw playlist.error;
@@ -56,6 +66,7 @@ async function Settings({ searchParams }: Pick<PageProps<"/settings">, "searchPa
     <div className="mt-6 flex flex-col gap-10">
       <Profile username={user.username} error={error} />
       <Privacy isPrivate={profile.data.library_private} />
+      <WatchServices catalogue={catalogue} region={watch.region} serviceIds={watch.serviceIds} error={error} />
       <YouTube playlistId={playlist.data?.playlist_id ?? null} notice={youtubeNotice} />
       <GenrePins pins={pins} options={Object.fromEntries(REC_TYPES.map((t, i) => [t, options[i]])) as Record<RecType, string[]>} />
     </div>
@@ -156,6 +167,78 @@ function youtubeMessage(outcome: string | undefined, added: string | undefined):
     default:
       return null;
   }
+}
+
+// Where to watch: the country and services that "On my services" and the panel use. Saved only to the user's own row.
+function WatchServices({
+  catalogue,
+  region,
+  serviceIds,
+  error,
+}: {
+  catalogue: WatchProvider[] | null;
+  region: string;
+  serviceIds: number[];
+  error: string | null;
+}) {
+  const watchError = error === ERRORS["watch-region"] || error === WATCH_DOWN ? error : null;
+  const message = catalogue ? watchError : WATCH_DOWN;
+  const regions = catalogue ? regionsOf(catalogue) : [];
+  const services = catalogue ? servicesFor(catalogue, region) : [];
+  return (
+    <section aria-labelledby="watch-services" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 id="watch-services" className="text-xl font-semibold">
+          Streaming services
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Pick your country and the services you pay for. They are kept private and never sent to a provider.
+        </p>
+      </div>
+      {message && (
+        <p role="alert" className="text-sm text-destructive">
+          {message}
+        </p>
+      )}
+      {catalogue && (
+        <form action={setWatchServices} className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-1 text-sm sm:max-w-sm">
+            <label htmlFor="watch-region">Country</label>
+            <select
+              id="watch-region"
+              name="region"
+              defaultValue={region}
+              className="h-11 w-full min-w-0 rounded-md border border-input bg-secondary px-3 text-foreground lg:h-10"
+            >
+              {regions.map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <fieldset className="flex min-w-0 flex-col gap-1">
+            <legend className="text-sm">Services in your saved country (save a new country first to see its services)</legend>
+            <ul className="grid gap-x-4 sm:grid-cols-2">
+              {services.map((p) => (
+                <li key={p.id}>
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input type="checkbox" name="service" value={p.id} defaultChecked={serviceIds.includes(p.id)} className="size-4" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+          <div>
+            <SubmitButton variant="default">
+              Save<span className="sr-only"> streaming services</span>
+            </SubmitButton>
+          </div>
+        </form>
+      )}
+    </section>
+  );
 }
 
 // The YouTube playlist whose videos become TV entries (owner said, 2026-12-03).

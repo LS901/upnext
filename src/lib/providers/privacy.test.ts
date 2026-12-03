@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { getDetails } from "./index";
 import { resetIgdbTokenForTests, searchIgdb } from "./igdb";
-import { searchTmdb } from "./tmdb";
+import { fetchTmdbWatchProviders, searchTmdb } from "./tmdb";
 import tmdbSearch from "./__fixtures__/tmdb-search.json";
 import movie from "./__fixtures__/tmdb-movie.json";
 import tv from "./__fixtures__/tmdb-tv.json";
@@ -42,7 +42,11 @@ let captured: Captured[] = [];
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
+const WATCH_CATALOGUE = { results: [{ provider_id: 8, provider_name: "Harbour Stream", logo_path: "/h.png", display_priorities: { GB: 3 } }] };
+
 const TMDB_ROUTES: Record<string, unknown> = {
+  "/watch/providers/movie": WATCH_CATALOGUE,
+  "/watch/providers/tv": WATCH_CATALOGUE,
   "/search/multi": tmdbSearch,
   "/movie/9001": movie,
   "/tv/9002": tv,
@@ -113,6 +117,8 @@ function allowedQuery(url: URL): Record<string, string> | null {
   // Details ask for watch providers in the same request: a fixed value, nothing about the user.
   if (/^\/3\/(movie\/9001|tv\/9002)$/.test(path)) return { append_to_response: "watch/providers" };
   if (/^\/3\/tv\/9002\/season\/[0-2]$/.test(path)) return {};
+  // The provider catalogue is worldwide: no watch_region, nothing about the user.
+  if (path === "/3/watch/providers/movie" || path === "/3/watch/providers/tv") return {};
   if (path === "/v4/games" || path === "/v4/game_time_to_beats") return {};
   return null;
 }
@@ -124,8 +130,11 @@ test("INV-006: provider requests carry only the endpoint, search text and provid
   await getDetails("tmdb", "show", "9002");
   await getDetails("igdb", "game", "5001");
 
-  // 1 TMDB search, 1 token + 1 IGDB search, 1 movie, 1 show + 3 seasons, 2 IGDB details
-  expect(captured).toHaveLength(10);
+  await fetchTmdbWatchProviders("movie");
+  await fetchTmdbWatchProviders("tv");
+
+  // 1 TMDB search, 1 token + 1 IGDB search, 1 movie, 1 show + 3 seasons, 2 IGDB details, 2 watch catalogues
+  expect(captured).toHaveLength(12);
 
   for (const req of captured) {
     const where = `${req.method} ${req.url.href}`;
@@ -154,5 +163,16 @@ test("INV-006: provider requests carry only the endpoint, search text and provid
     for (const secret of [USER_ID, EMAIL, NOTE, "quill.marrow", "INVENTED-NOTE"]) {
       expect(everything, where).not.toContain(secret);
     }
+  }
+});
+
+test("INV-006: the watch provider catalogue request has no parameters, so no watch_region", async () => {
+  await fetchTmdbWatchProviders("movie");
+  await fetchTmdbWatchProviders("tv");
+  expect(captured.map((c) => c.url.pathname)).toEqual(["/3/watch/providers/movie", "/3/watch/providers/tv"]);
+  for (const req of captured) {
+    expect(req.url.search).toBe("");
+    expect(req.url.searchParams.has("watch_region")).toBe(false);
+    expect(req.url.href).not.toContain(USER_ID);
   }
 });
