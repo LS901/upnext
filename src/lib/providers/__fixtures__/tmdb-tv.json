@@ -1,10 +1,64 @@
 {
-  "id": 9002, "name": "Harbour of Echoes", "poster_path": "/harbour.jpg", "first_air_date": "2021-03-02",
-  "vote_average": 8.1, "vote_count": 560,
-  "genres": [{ "id": 35, "name": "Comedy" }, { "id": 18, "name": "Drama" }],
+  "id": 9002,
+  "name": "Harbour of Echoes",
+  "poster_path": "/harbour.jpg",
+  "first_air_date": "2021-03-02",
+  "vote_average": 8.1,
+  "vote_count": 560,
+  "genres": [
+    {
+      "id": 35,
+      "name": "Comedy"
+    },
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
   "seasons": [
-    { "season_number": 0, "name": "Specials", "episode_count": 2, "air_date": null, "overview": "SECRET specials synopsis" },
-    { "season_number": 1, "name": "Season 1", "episode_count": 3, "air_date": "2021-03-02", "overview": "SECRET season one synopsis" },
-    { "season_number": 2, "name": "Season 2", "episode_count": 2, "air_date": "2022-04-05", "overview": "" }
-  ]
+    {
+      "season_number": 0,
+      "name": "Specials",
+      "episode_count": 2,
+      "air_date": null,
+      "overview": "SECRET specials synopsis"
+    },
+    {
+      "season_number": 1,
+      "name": "Season 1",
+      "episode_count": 3,
+      "air_date": "2021-03-02",
+      "overview": "SECRET season one synopsis"
+    },
+    {
+      "season_number": 2,
+      "name": "Season 2",
+      "episode_count": 2,
+      "air_date": "2022-04-05",
+      "overview": ""
+    }
+  ],
+  "overview": "A harbour town and the signals that return to it.",
+  "watch/providers": {
+    "id": 9002,
+    "results": {
+      "GB": {
+        "link": "https://www.themoviedb.org/tv/9002/watch?locale=GB",
+        "flatrate": [
+          {
+            "provider_id": 8,
+            "provider_name": "Service 8",
+            "logo_path": "/s8.jpg",
+            "display_priority": 1
+          },
+          {
+            "provider_id": 337,
+            "provider_name": "Service 337",
+            "logo_path": "/s337.jpg",
+            "display_priority": 1
+          }
+        ]
+      }
+    }
+  }
 }

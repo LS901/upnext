@@ -21,6 +21,8 @@ export type SeasonDetails = {
   airDate: string | null;
   /** The season's own request failed, so runtimeMinutes is unknown rather than null-by-data. */
   runtimeUnavailable: boolean;
+  /** The season's synopsis from its own request; null when unknown or the request failed. */
+  overview: string | null;
 };
 
 /** A season as the show summary lists it: enough for the season picker. */
@@ -50,6 +52,32 @@ export type BookDetails = {
   } | null;
 };
 
+/** What one region offers: provider ids (TMDB's) per way of watching, and TMDB's JustWatch link. */
+export type RegionAvailability = {
+  link: string | null;
+  flatrate: number[];
+  free: number[];
+  ads: number[];
+  rent: number[];
+  buy: number[];
+};
+
+/** Key: ISO 3166-1 alpha-2, upper case. */
+export type WatchProviders = Record<string, RegionAvailability>;
+
+/** A streaming service from the provider catalogue; `priorities` is its display order per region. */
+export type WatchProvider = { id: number; name: string; logoPath: string | null; priorities: Record<string, number> };
+
+/** Synopses are trimmed and cut to this many characters. */
+export const OVERVIEW_MAX = 2000;
+
+/** Provider text as an overview: trimmed, cut to OVERVIEW_MAX, and empty is null. */
+export function cleanOverview(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const text = v.trim().slice(0, OVERVIEW_MAX).trim();
+  return text === "" ? null : text;
+}
+
 export type ItemDetails = {
   provider: Provider;
   mediaType: MediaType;
@@ -68,6 +96,10 @@ export type ItemDetails = {
   book: BookDetails | null;
   /** The provider's genre names, most relevant first as the provider gives them; none is []. */
   genres: string[];
+  /** The provider's synopsis (TMDB overview, IGDB summary); null for books and when unknown. */
+  overview: string | null;
+  /** Where to watch, by region; null for games and books and when TMDB has none. */
+  watchProviders: WatchProviders | null;
 };
 
 /** A provider genre: its id (the provider's own, as text) and its name. */

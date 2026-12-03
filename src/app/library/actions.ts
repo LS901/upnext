@@ -5,9 +5,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { text, texts } from "@/app/form-data";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { setBookExclusions as saveBookExclusions, setSeasonExclusions as saveSeasonExclusions } from "@/lib/library/exclusions";
+import { excludeSeason, setBookExclusions as saveBookExclusions, setSeasonExclusions as saveSeasonExclusions } from "@/lib/library/exclusions";
 import { NOTE_MAX, saveEntryNote } from "@/lib/library/notes";
-import { deleteEntry, playEntryAgain, setEntryStatus } from "@/lib/library/queries";
+import { addSeasonEntry, deleteEntry, playEntryAgain, setEntryStatus } from "@/lib/library/queries";
 import { isEntryStatus } from "@/lib/library/status";
 import { safeReturnTo } from "@/lib/library/return-to";
 import { placeInUpNext } from "@/lib/library/up-next";
@@ -172,4 +172,28 @@ export async function setUpNextVisibility(formData: FormData) {
     secure: process.env.NODE_ENV === "production",
   });
   // Setting a cookie in an action re-renders the page; no refresh() needed.
+}
+
+/** "Add to Up next" on a New seasons row: the season goes to the bottom of the TV queue. A repeat is a quiet success. */
+export async function addNewSeason(formData: FormData) {
+  const seasonId = text(formData, "seasonId");
+  if (!UUID.test(seasonId)) return;
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  await addSeasonEntry(await createClient(), user.id, seasonId);
+  refresh();
+}
+
+/** "Skip" on a New seasons row: the season leaves the show's progress count and the list. Undo in the panel's Progress. */
+export async function skipNewSeason(formData: FormData) {
+  const seasonId = text(formData, "seasonId");
+  if (!UUID.test(seasonId)) return;
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  await excludeSeason(await createClient(), user.id, seasonId);
+  refresh();
 }

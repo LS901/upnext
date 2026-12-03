@@ -28,3 +28,9 @@ test("credits Hardcover with a link to hardcover.app", () => {
   const link = screen.getByRole("link", { name: "Book data from Hardcover" });
   expect(link.getAttribute("href")).toBe("https://hardcover.app");
 });
+
+test("credits JustWatch", () => {
+  render(<CreditsPage />);
+  const link = screen.getByRole("link", { name: "JustWatch" });
+  expect(link.getAttribute("href")).toBe("https://www.justwatch.com");
+});

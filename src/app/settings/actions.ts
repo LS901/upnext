@@ -2,12 +2,15 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { text } from "@/app/form-data";
+import { text, texts } from "@/app/form-data";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { isRecType, knownGenres, type RecType } from "@/lib/recommendations/genres";
 import { getGenreEntries } from "@/lib/recommendations/library";
 import { genreOptions } from "@/lib/recommendations/suggest";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_SERVICES, regionsOf, servicesFor } from "@/lib/watch/availability";
+import { getWatchCatalogue } from "@/lib/watch/catalogue";
+import { saveWatchSettings } from "@/lib/watch/settings";
 
 /** The longest genre a pin holds, in characters (the table's check). */
 const GENRE_MAX = 60;
@@ -95,6 +98,32 @@ export async function setUsername(formData: FormData) {
   if (error) throw error;
   // The header (in the root layout) shows the username on every page, so the layout is re-rendered;
   // the redirect clears any earlier error from the URL.
+  revalidatePath("/", "layout");
+  redirect("/settings");
+}
+
+/**
+ * Saves the user's country and streaming services. The region must be one the
+ * catalogue has data for, and only services offered there are kept (at most
+ * MAX_SERVICES), so what's stored is never arbitrary text. Written as the user.
+ */
+export async function setWatchServices(formData: FormData) {
+  const region = text(formData, "region").trim();
+  const posted = texts(formData, "service").filter((v) => /^\d{1,9}$/.test(v.trim())).map((v) => Number(v.trim()));
+
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const catalogue = await getWatchCatalogue();
+  if (!catalogue) redirect("/settings?error=watch-down");
+  if (!/^[A-Z]{2}$/.test(region) || !regionsOf(catalogue).some((r) => r.code === region)) {
+    redirect("/settings?error=watch-region");
+  }
+
+  const offered = new Set(servicesFor(catalogue, region).map((p) => p.id));
+  const ids = [...new Set(posted)].filter((id) => offered.has(id)).slice(0, MAX_SERVICES);
+  await saveWatchSettings(await createClient(), user.id, region, ids);
+  // The redirect also clears an earlier error from the URL.
   revalidatePath("/", "layout");
   redirect("/settings");
 }

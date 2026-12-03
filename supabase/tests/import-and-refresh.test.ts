@@ -92,6 +92,7 @@ function stubShow(id: string, name: string, seasons: SeasonSpec[], extra: Record
   for (const s of seasons) {
     tmdbRoutes[`/tv/${id}/season/${s.n}`] = {
       season_number: s.n,
+      overview: `INVENTED synopsis of season ${s.n}`,
       episodes: s.runtimes.map((runtime, i) => ({ name: `Episode ${i + 1}`, runtime })),
     };
   }
@@ -563,6 +564,40 @@ describe("catalogue import and refresh", () => {
     ]);
   });
 
+  test("import stores overviews and providers; a failed season request keeps the stored season overview", async () => {
+    const id = newId();
+    stubShow(
+      id,
+      "Invented Tidewatch",
+      [
+        { n: 1, runtimes: [40] },
+        { n: 2, runtimes: [60] },
+      ],
+      {
+        overview: "INVENTED show synopsis",
+        "watch/providers": { results: { GB: { link: "https://example.test/gb", flatrate: [{ provider_id: 8 }] } } },
+      },
+    );
+
+    const { itemId } = await importItem("tmdb", "show", id);
+    track(itemId);
+    expect(await getItem(itemId)).toMatchObject({
+      overview: "INVENTED show synopsis",
+      watch_providers: { GB: { link: "https://example.test/gb", flatrate: [8], free: [], ads: [], rent: [], buy: [] } },
+    });
+    expect((await getSeasons(itemId)).map((x) => [x.season_number, x.overview])).toEqual([
+      [1, "INVENTED synopsis of season 1"],
+      [2, "INVENTED synopsis of season 2"],
+    ]);
+
+    tmdbRoutes[`/tv/${id}/season/2`] = fail(500);
+    await importItem("tmdb", "show", id);
+    expect((await getSeasons(itemId)).map((x) => [x.season_number, x.overview])).toEqual([
+      [1, "INVENTED synopsis of season 1"],
+      [2, "INVENTED synopsis of season 2"],
+    ]);
+  });
+
   test("a failed main show request imports nothing", async () => {
     const id = newId();
     stubShow(id, "Invented Nothing", [{ n: 1, runtimes: [40] }]);
@@ -745,6 +780,15 @@ describe("catalogue import and refresh", () => {
     await addExclusion(a, s[2]);
     const userBefore = await userRows(a);
 
+    const admin = adminClient();
+    const filled = await admin
+      .from("items")
+      .update({ overview: "Invented synopsis.", watch_providers: { GB: { flatrate: [{ id: 8, name: "Invented" }] } } })
+      .eq("id", oldShow.itemId);
+    expect(filled.error).toBeNull();
+    const seasonFilled = await admin.from("seasons").update({ overview: "Invented season synopsis." }).eq("id", s[1]);
+    expect(seasonFilled.error).toBeNull();
+
     await setItem(oldShow.itemId, { refreshed_at: daysAgo(151) });
     await setItem(oldGame, { refreshed_at: daysAgo(151) });
     await setItem(recent, { refreshed_at: daysAgo(149) });
@@ -768,6 +812,8 @@ describe("catalogue import and refresh", () => {
       ttb_normally_s: null,
       ttb_completely_s: null,
       ttb_count: null,
+      overview: null,
+      watch_providers: null,
     };
     const show = await getItem(oldShow.itemId);
     expect(show).toMatchObject({ title: "Invented Old Show", ...purgedFields });
@@ -776,9 +822,9 @@ describe("catalogue import and refresh", () => {
     expect(game).toMatchObject({ title: "Invented Old Game", ...purgedFields });
     expect(game!.provider_data_purged_at).not.toBeNull();
 
-    expect((await getSeasons(oldShow.itemId)).map((x) => [x.id, x.season_number, x.title, x.episode_count, x.runtime_minutes, x.air_date])).toEqual([
-      [s[1], 1, "Season 1", null, null, null],
-      [s[2], 2, "Season 2", null, null, null],
+    expect((await getSeasons(oldShow.itemId)).map((x) => [x.id, x.season_number, x.title, x.episode_count, x.runtime_minutes, x.air_date, x.overview])).toEqual([
+      [s[1], 1, "Season 1", null, null, null, null],
+      [s[2], 2, "Season 2", null, null, null, null],
     ]);
 
     expect(withoutAttempt(await getItem(recent))).toEqual(withoutAttempt(recentBefore));

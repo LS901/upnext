@@ -90,6 +90,8 @@ test("details normalise the score and attach time to beat", async () => {
     seasons: null,
     book: null,
     genres: ["Adventure", "Role-playing (RPG)"],
+    overview: "A keep, a lantern and a long way down.",
+    watchProviders: null,
   });
   const bodies = igdbCalls(fn).map((c) => String(c[1]?.body));
   expect(bodies.some((b) => b.includes("where game_id = 5001;"))).toBe(true);
@@ -270,4 +272,14 @@ test("discover refuses a non-numeric genre id before any request", async () => {
   const fn = stubFetch({});
   await expect(discoverIgdb("9); fields *")).rejects.toBeInstanceOf(ProviderError);
   expect(igdbCalls(fn)).toHaveLength(0);
+});
+
+test("summary is read, storyline never", async () => {
+  const fn = stubFetch({ "/games": game, "/game_time_to_beats": ttb });
+  const d = await getIgdbDetails("5001");
+  const body = String(igdbCalls(fn).find((c) => String(c[0]).endsWith("/games"))?.[1]?.body);
+  expect(body).toContain("summary");
+  expect(body).not.toContain("storyline");
+  expect(d.overview).toBe("A keep, a lantern and a long way down.");
+  expect(JSON.stringify(d)).not.toContain("STORYLINE");
 });

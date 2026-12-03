@@ -51,6 +51,12 @@ const FINISHED = "Sedge Almanac";
 // 120 characters or more, in progress, so it shows in the spotlight, the grid and the panel.
 const LONG_TITLE = `Quillfeather ${"Moonlit".repeat(6)} and the Unreasonably Extended Chronicle of the Wandering Cartographers Guild`;
 const LIST = "Invented Quiet Evenings";
+// A followed show with a later season not yet added, for Home's New seasons.
+const NEW_SEASONS_SHOW = "Rushlight Terrace";
+// Where MOVIE_QUEUED can be watched (GB), with provider ids from e2e/fixtures/tmdb-watch-providers.json.
+const WATCH_PROVIDERS = {
+  GB: { link: "https://www.themoviedb.org/movie/1/watch?locale=GB", flatrate: [8], free: [], ads: [], rent: [337], buy: [2] },
+};
 
 // The seeded list's id, for /lists/{id}.
 let listId = "";
@@ -61,18 +67,19 @@ const entryIds: Record<string, string> = {};
 async function seedLibrary(userId: string) {
   const admin = adminClient();
   const id = () => String(randomInt(10_000_000, 99_999_999));
-  const movie = (title: string, runtime_minutes: number | null, release_date: string | null = null) => ({
+  const movie = (title: string, runtime_minutes: number | null, release_date: string | null = null, extra: object = {}) => ({
     provider: "tmdb" as const,
     media_type: "movie" as const,
     provider_id: id(),
     title,
     runtime_minutes,
     release_date,
+    ...extra,
   });
   const { data: items, error } = await admin
     .from("items")
     .insert([
-      movie(MOVIE_QUEUED, 100),
+      movie(MOVIE_QUEUED, 100, null, { overview: "An invented synopsis.", watch_providers: WATCH_PROVIDERS }),
       movie(MOVIE_SECOND, 90),
       movie(BUSY, 95),
       movie(FUTURE_MOVIE, null, day(20)),
@@ -80,6 +87,7 @@ async function seedLibrary(userId: string) {
       movie(LONG_TITLE, 100),
       { provider: "igdb", media_type: "game", provider_id: id(), title: GAME_QUEUED },
       { provider: "tmdb", media_type: "show", provider_id: id(), title: SHOW },
+      { provider: "tmdb", media_type: "show", provider_id: id(), title: NEW_SEASONS_SHOW },
     ])
     .select("id, title");
   if (error) throw error;
@@ -88,12 +96,15 @@ async function seedLibrary(userId: string) {
   const { data: seasons, error: seasonError } = await admin
     .from("seasons")
     .insert([
-      { show_id: item[SHOW], season_number: 1, episode_count: 8, runtime_minutes: 360, air_date: day(-100) },
-      { show_id: item[SHOW], season_number: 2, episode_count: 8, runtime_minutes: 360, air_date: day(5) },
+      { show_id: item[SHOW], season_number: 1, episode_count: 8, runtime_minutes: 360, air_date: day(-100), overview: "Invented season one synopsis." },
+      { show_id: item[SHOW], season_number: 2, episode_count: 8, runtime_minutes: 360, air_date: day(5), overview: "Invented season two synopsis." },
+      { show_id: item[NEW_SEASONS_SHOW], season_number: 1, episode_count: 6, runtime_minutes: 300, air_date: day(-200) },
+      { show_id: item[NEW_SEASONS_SHOW], season_number: 2, episode_count: 6, runtime_minutes: null, air_date: day(10) },
     ])
-    .select("id, season_number");
+    .select("id, show_id, season_number");
   if (seasonError) throw seasonError;
-  const season = (n: number) => seasons.find((s) => s.season_number === n)!.id;
+  const season = (n: number, showTitle = SHOW) =>
+    seasons.find((s) => s.show_id === item[showTitle] && s.season_number === n)!.id;
 
   const entry = (title: string, type: "movie" | "game", extra: object = {}) => ({
     user_id: userId,
@@ -115,6 +126,7 @@ async function seedLibrary(userId: string) {
       entry(LONG_TITLE, "movie", { status: "in_progress" }),
       { user_id: userId, season_id: season(1), status: "backlog" as const, up_next_position: 1 },
       { user_id: userId, season_id: season(2), status: "backlog" as const },
+      { user_id: userId, season_id: season(1, NEW_SEASONS_SHOW), status: "backlog" as const },
     ])
     .select("id, item_id");
   if (entriesError) throw entriesError;
@@ -129,6 +141,11 @@ async function seedLibrary(userId: string) {
     .update({ finished_at: new Date(Date.now() - 864e5).toISOString() })
     .eq("id", finished.id);
   if (stampError) throw stampError;
+  // Saved streaming services (GB; Invented Stream and Invented Rentals), for Settings and the filter.
+  const { error: watchError } = await admin
+    .from("user_watch_services")
+    .insert({ user_id: userId, region: "GB", provider_ids: [8, 337] });
+  if (watchError) throw watchError;
   // A pinned genre, so /settings has a Remove and an empty search has a recommendation row.
   const { error: pinError } = await admin.from("user_genre_pins").insert({ user_id: userId, media_type: "movie", genre: "Horror" });
   if (pinError) throw pinError;
@@ -234,6 +251,48 @@ for (const size of SIZES) {
       await scan(page);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
+    });
+
+    test(`the panel with providers and a hidden synopsis has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto(`/library/item/${itemIds[MOVIE_QUEUED]}`);
+      await expect(page.getByText("An invented synopsis.")).toBeVisible();
+      const where = page.getByRole("region", { name: "Where to watch in United Kingdom" });
+      await expect(where.getByText("Yours", { exact: true })).toHaveCount(2);
+      await scan(page);
+      await noSidewaysScroll(page);
+      await page.goto(`/library/item/${itemIds[SHOW]}`);
+      // Nothing reached yet: season 1 reads plainly, season 2 sits behind the fold.
+      await expect(page.getByText("Invented season one synopsis.")).toBeVisible();
+      const hidden = page.getByText("Synopsis hidden to avoid spoilers. Show it");
+      await expect(hidden).toBeVisible();
+      await scan(page);
+      await hidden.click();
+      await expect(page.getByText("Invented season two synopsis.")).toBeVisible();
+      await scan(page);
+      await noSidewaysScroll(page);
+    });
+
+    test(`settings with streaming services has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto("/settings");
+      const section = page.getByRole("region", { name: "Streaming services" });
+      await expect(section.getByRole("checkbox", { name: "Invented Stream" })).toBeChecked();
+      await expect(section.getByRole("checkbox", { name: "Invented Store" })).not.toBeChecked();
+      await scan(page);
+      await noSidewaysScroll(page);
+    });
+
+    test(`home on TV with New seasons has no axe violations at ${size.name}`, async ({ page }) => {
+      await page.goto("/?type=show");
+      const section = page.getByRole("region", { name: "New seasons", exact: true });
+      await expect(section).toBeVisible();
+      await expect(section.getByText(NEW_SEASONS_SHOW)).toBeVisible();
+      await expect(page.locator("[data-recs-loading]")).toHaveCount(0, { timeout: 30_000 });
+      await scan(page);
+      await noSidewaysScroll(page);
+      // The Movies queue filtered to the saved services.
+      await page.goto("/?type=movie&services=1");
+      await expect(page.getByText(/^Showing \d+ of \d+\. Clear the filter to reorder\.$/)).toBeVisible();
+      await scan(page);
     });
 
     test(`a public profile has no axe violations at ${size.name}`, async ({ page, account }) => {

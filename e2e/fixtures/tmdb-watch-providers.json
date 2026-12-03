@@ -1,0 +1,8 @@
+{
+  "results": [
+    { "provider_id": 8, "provider_name": "Invented Stream", "logo_path": "/invented-stream.jpg", "display_priorities": { "GB": 1, "DE": 3 } },
+    { "provider_id": 337, "provider_name": "Invented Rentals", "logo_path": "/invented-rentals.jpg", "display_priorities": { "GB": 2, "US": 1 } },
+    { "provider_id": 2, "provider_name": "Invented Store", "logo_path": "/invented-store.jpg", "display_priorities": { "GB": 3, "DE": 1 } },
+    { "provider_id": 9, "provider_name": "Invented Fernsehen", "logo_path": null, "display_priorities": { "DE": 2 } }
+  ]
+}
