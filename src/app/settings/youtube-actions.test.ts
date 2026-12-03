@@ -20,6 +20,7 @@ const USER = { id: "user-1", username: "user-abcd1234" };
 const upsert = vi.fn();
 const deleteEq = vi.fn();
 const del = vi.fn();
+const saved = vi.fn();
 const from = vi.fn();
 let client: object;
 
@@ -36,7 +37,8 @@ beforeEach(() => {
   upsert.mockReset().mockResolvedValue({ error: null });
   deleteEq.mockReset().mockResolvedValue({ error: null });
   del.mockReset().mockReturnValue({ eq: deleteEq });
-  from.mockReset().mockReturnValue({ upsert, delete: del });
+  saved.mockReset().mockResolvedValue({ data: null, error: null });
+  from.mockReset().mockReturnValue({ upsert, delete: del, select: () => ({ eq: () => ({ maybeSingle: saved }) }) });
   client = { from };
   vi.mocked(createClient).mockResolvedValue(client as never);
 });
@@ -71,6 +73,20 @@ test("a playlist YouTube can't find (private or deleted) isn't kept", async () =
   vi.mocked(syncPlaylist).mockRejectedValue(new YouTubeError(404));
   await expect(setYoutubePlaylist(form("PLinvented123"))).rejects.toThrow("redirect:/settings?youtube=not-found");
   expect(deleteEq).toHaveBeenCalledExactlyOnceWith("user_id", USER.id);
+});
+
+test("a playlist YouTube won't share (403 on save) is reported as not found, and not kept", async () => {
+  vi.mocked(syncPlaylist).mockRejectedValue(new YouTubeError(403));
+  await expect(setYoutubePlaylist(form("PLinvented123"))).rejects.toThrow("redirect:/settings?youtube=not-found");
+  expect(deleteEq).toHaveBeenCalledExactlyOnceWith("user_id", USER.id);
+});
+
+test("a mistyped replacement puts the previous playlist back", async () => {
+  saved.mockResolvedValue({ data: { playlist_id: "PLworking999" }, error: null });
+  vi.mocked(syncPlaylist).mockRejectedValue(new YouTubeError(404));
+  await expect(setYoutubePlaylist(form("PLtypo"))).rejects.toThrow("redirect:/settings?youtube=not-found");
+  expect(upsert).toHaveBeenLastCalledWith({ user_id: USER.id, playlist_id: "PLworking999" });
+  expect(deleteEq).not.toHaveBeenCalled();
 });
 
 test("Sync now syncs the saved playlist and says how many videos it added", async () => {

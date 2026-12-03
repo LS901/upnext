@@ -12,8 +12,8 @@ import { VIDEO_ID } from "@/lib/youtube/ids";
 const DEFAULT_URL = "https://www.googleapis.com/youtube/v3";
 const REQUEST_TIMEOUT_MS = 5000;
 const PAGE_SIZE = 50;
-/** A first sync of a long playlist reads at most this many pages (200 videos). */
-const MAX_PAGES = 4;
+/** A playlist is read up to this many pages (1,000 videos), 1 quota unit each. */
+const MAX_PAGES = 20;
 
 export class YouTubeError extends Error {
   status: number | null;

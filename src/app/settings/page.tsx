@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SubmitButton } from "@/app/library/submit-button";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { TYPE_LABELS } from "@/lib/format/type-labels";
@@ -193,22 +194,18 @@ function YouTube({ playlistId, notice }: { playlistId: string | null; notice: No
             className="h-11 w-full min-w-0 rounded-md border border-input bg-secondary px-3 text-foreground placeholder:text-muted-foreground lg:h-10"
           />
         </div>
-        <Button type="submit">
+        <SubmitButton variant="default">
           Save<span className="sr-only"> playlist</span>
-        </Button>
+        </SubmitButton>
       </form>
       {playlistId && (
         <div className="flex flex-wrap gap-2">
           <form action={syncYoutubeNow}>
-            <Button type="submit" variant="secondary">
-              Sync now
-            </Button>
+            <SubmitButton variant="secondary">Sync now</SubmitButton>
           </form>
           <form action={setYoutubePlaylist}>
             <input type="hidden" name="playlist" value="" />
-            <Button type="submit" variant="secondary">
-              Stop syncing
-            </Button>
+            <SubmitButton variant="secondary">Stop syncing</SubmitButton>
           </form>
         </div>
       )}

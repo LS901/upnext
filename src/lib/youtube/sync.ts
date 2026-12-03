@@ -16,6 +16,8 @@ type Client = SupabaseClient<Database>;
 
 /** Home syncs a playlist at most this often. */
 const SYNC_EVERY_MS = 60 * 60 * 1000;
+/** One sync adds at most this many videos; the rest come in the next syncs. */
+const MAX_ADD_PER_SYNC = 200;
 // The longest title and length note of an own entry, in characters (code points).
 const TITLE_MAX = 200;
 const LENGTH_MAX = 100;
@@ -30,7 +32,8 @@ function lengthNote(video: YouTubeVideo): string | null {
 
 /**
  * Adds the playlist's new videos to the user's TV Up next, in playlist order,
- * and returns how many it added. A video is new if no sync or pasted link has
+ * and returns how many it added (at most 200 a sync; the rest come in the next
+ * syncs). A video is new if no sync or pasted link has
  * added it before, so a video the user removed is never added back (owner said,
  * 2026-12-03). A video that left the playlist keeps its entry (INV-003).
  *
@@ -51,7 +54,7 @@ export async function syncPlaylist(supabase: Client, userId: string, { force = f
 
   const ids = await getPlaylistVideoIds(data[0].playlist_id);
   const recorded = await recordedVideos(supabase, userId, ids);
-  const fresh = ids.filter((id) => !recorded.has(id));
+  const fresh = ids.filter((id) => !recorded.has(id)).slice(0, MAX_ADD_PER_SYNC);
   if (!fresh.length) return 0;
   return addVideos(supabase, userId, await getVideos(fresh));
 }
@@ -72,8 +75,8 @@ export async function addVideo(supabase: Client, userId: string, videoId: string
   if (data.length) return "already";
   const videos = await getVideos([videoId]);
   if (!videos.length) return "missing";
-  await addVideos(supabase, userId, videos);
-  return "added";
+  // 0 when another request added it meanwhile (the same link pasted twice at once).
+  return (await addVideos(supabase, userId, videos)) ? "added" : "already";
 }
 
 /**
@@ -115,55 +118,25 @@ async function recordedVideos(supabase: Client, userId: string, ids: string[]): 
 /**
  * One manual TV item and one Up next entry per video, in the order given, so
  * they queue in that order. A video already in the library as an own item is
- * skipped. Every video is then recorded as added.
+ * skipped. Every video is then recorded as added. Returns how many it added.
+ *
+ * Two requests adding the same video at once (a double-click, two tabs) race
+ * between the check and the insert; the loser's insert fails as a whole on the
+ * one-video-per-owner index (23505), so it checks again and adds only the rest.
  */
 async function addVideos(supabase: Client, userId: string, videos: YouTubeVideo[]): Promise<number> {
   if (!videos.length) return 0;
-  const existing = await fetchAllIn(
-    videos.map((v) => v.id),
-    (chunk, from, to) =>
-      supabase.from("items").select("image_ref").eq("owner_id", userId).in("image_ref", chunk).order("id").range(from, to),
-  );
-  const have = new Set(existing.map((r) => r.image_ref));
-  const adding = videos.filter((v) => !have.has(v.id));
-
-  if (adding.length) {
-    const { data: items, error } = await supabase
-      .from("items")
-      .insert(
-        adding.map((v) => ({
-          provider: "manual" as const,
-          media_type: "show" as const,
-          provider_id: randomUUID(),
-          title: clamp(v.title, TITLE_MAX),
-          image_ref: v.id,
-          length_note: lengthNote(v),
-          owner_id: userId,
-        })),
-      )
-      .select("id, image_ref");
-    if (error) throw error;
-    const itemFor = new Map(items.map((i) => [i.image_ref, i.id]));
-    const { error: entryError } = await supabase.from("library_entries").insert(
-      adding.map((v) => ({
-        item_id: itemFor.get(v.id)!,
-        item_media_type: "show" as const,
-        user_id: userId,
-        status: "backlog" as const,
-      })),
-    );
-    if (entryError) {
-      // Don't leave items with no entry behind.
-      await supabase
-        .from("items")
-        .delete()
-        .eq("owner_id", userId)
-        .in(
-          "id",
-          items.map((i) => i.id),
-        );
-      throw entryError;
+  let added = 0;
+  for (let attempt = 1; ; attempt++) {
+    const have = await ownVideos(supabase, userId, videos.map((v) => v.id));
+    const adding = videos.filter((v) => !have.has(v.id));
+    if (!adding.length) break;
+    const outcome = await insertVideos(supabase, userId, adding);
+    if (outcome === "added") {
+      added = adding.length;
+      break;
     }
+    if (attempt === 2) throw new Error("Couldn't add the videos: they kept changing while being added.");
   }
 
   const { error: recordError } = await supabase
@@ -173,5 +146,55 @@ async function addVideos(supabase: Client, userId: string, videos: YouTubeVideo[
       { onConflict: "user_id,video_id", ignoreDuplicates: true },
     );
   if (recordError) throw recordError;
-  return adding.length;
+  return added;
+}
+
+/** The ids among `ids` the user already has an own item for. */
+async function ownVideos(supabase: Client, userId: string, ids: string[]): Promise<Set<string | null>> {
+  const rows = await fetchAllIn(ids, (chunk, from, to) =>
+    supabase.from("items").select("image_ref").eq("owner_id", userId).in("image_ref", chunk).order("id").range(from, to),
+  );
+  return new Set(rows.map((r) => r.image_ref));
+}
+
+/** Inserts the items, then their entries; "raced" when another request added one of the videos first. */
+async function insertVideos(supabase: Client, userId: string, videos: YouTubeVideo[]): Promise<"added" | "raced"> {
+  const { data: items, error } = await supabase
+    .from("items")
+    .insert(
+      videos.map((v) => ({
+        provider: "manual" as const,
+        media_type: "show" as const,
+        provider_id: randomUUID(),
+        title: clamp(v.title, TITLE_MAX),
+        image_ref: v.id,
+        length_note: lengthNote(v),
+        owner_id: userId,
+      })),
+    )
+    .select("id, image_ref");
+  if (error?.code === "23505") return "raced";
+  if (error) throw error;
+  const itemFor = new Map(items.map((i) => [i.image_ref, i.id]));
+  const { error: entryError } = await supabase.from("library_entries").insert(
+    videos.map((v) => ({
+      item_id: itemFor.get(v.id)!,
+      item_media_type: "show" as const,
+      user_id: userId,
+      status: "backlog" as const,
+    })),
+  );
+  if (entryError) {
+    // Don't leave items with no entry behind.
+    await supabase
+      .from("items")
+      .delete()
+      .eq("owner_id", userId)
+      .in(
+        "id",
+        items.map((i) => i.id),
+      );
+    throw entryError;
+  }
+  return "added";
 }

@@ -24,8 +24,12 @@ function youtube(url: URL): Response {
   if (url.pathname.endsWith("/playlistItems")) {
     return json({ items: playlist.map((videoId) => ({ contentDetails: { videoId } })) });
   }
-  const wanted = new Set(url.searchParams.get("id")!.split(","));
-  return json({ items: videos.items.filter((v) => wanted.has(v.id)) });
+  const wanted = url.searchParams.get("id")!.split(",");
+  // "long0000001" and the like: generated videos for the long-playlist test.
+  const generated = wanted
+    .filter((id) => id.startsWith("long"))
+    .map((id) => ({ id, snippet: { title: `Invented Long ${id}`, channelTitle: "Invented" }, contentDetails: { duration: "PT5M" } }));
+  return json({ items: [...videos.items.filter((v) => wanted.includes(v.id)), ...generated] });
 }
 
 describe("YouTube videos", () => {
@@ -186,6 +190,36 @@ describe("YouTube videos", () => {
       .eq("user_id", owner.id);
     expect(await syncPlaylist(owner.client, owner.id)).toBe(0); // the new id isn't a fixture video, so it's skipped
     expect(youtubeCalls.length).toBeGreaterThan(0);
+  });
+
+  test("a long playlist comes in 200 videos a sync, and a video added at its end still arrives", async () => {
+    const long = (n: number) => `long${String(n).padStart(7, "0")}`;
+    playlist = Array.from({ length: 250 }, (_, i) => long(i));
+    await savePlaylist(owner);
+    expect(await syncPlaylist(owner.client, owner.id, { force: true })).toBe(200);
+    expect(await syncPlaylist(owner.client, owner.id, { force: true })).toBe(50);
+    playlist.push(long(250));
+    expect(await syncPlaylist(owner.client, owner.id, { force: true })).toBe(1);
+    const queue = await tvQueue(owner);
+    expect(queue).toHaveLength(251);
+    expect(queue.at(-1)!.item!.image_ref).toBe(long(250));
+  });
+
+  test("two syncs at once (a double-click, two tabs) both succeed and add each video once", async () => {
+    await savePlaylist(owner);
+    const results = await Promise.all([
+      syncPlaylist(owner.client, owner.id, { force: true }),
+      syncPlaylist(owner.client, owner.id, { force: true }),
+    ]);
+    expect(results.reduce((a, b) => a! + b!, 0)).toBe(3);
+    expect((await tvQueue(owner)).map((e) => e.item!.image_ref).sort()).toEqual([A, B, C]);
+  });
+
+  test("the same link pasted twice at once adds it once, and neither fails", async () => {
+    const results = await Promise.all([addVideo(owner.client, owner.id, A), addVideo(owner.client, owner.id, A)]);
+    expect(results.sort()).toEqual(expect.arrayContaining(["added"]));
+    expect(results.every((r) => r === "added" || r === "already")).toBe(true);
+    expect(await tvQueue(owner)).toHaveLength(1);
   });
 
   test("with no playlist saved, a sync does nothing", async () => {

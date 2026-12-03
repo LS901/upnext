@@ -28,7 +28,8 @@ Owner said, 2026-12-03, except where marked.
 - **Removed stays removed.** Every video a sync or a pasted link has added is recorded (`youtube_synced_videos`), and a sync never adds a recorded video again, even after the entry is removed. Pasting the link again is the user's own choice, so it does add it back.
 - **Leaving the playlist changes nothing in upnext** (INV-003). Stopping syncing forgets the playlist and keeps the videos.
 - **What YouTube is sent:** a playlist id or video ids, and the key in the `X-goog-api-key` header, never in a URL (INV-005, INV-006).
-- **A first sync reads at most 200 videos** (4 pages of 50); later videos come in later syncs as earlier ones are recorded. Ruling, 2026-12-03; owner may overrule.
+- **A sync reads up to 1,000 videos** of the playlist (20 pages of 50, 1 quota unit each) and **adds at most 200** of the new ones; the rest come in the next syncs. A playlist past 1,000 videos never shows its later ones. Ruling, 2026-12-03; owner may overrule.
+- **Saving a playlist YouTube can't read** (404, or 403 on a save) puts back the playlist saved before, or none, so a mistyped link never loses a working one.
 - **Thumbnails load from `i.ytimg.com`** in the viewer's browser, as TMDB, IGDB and Hardcover covers load from their CDNs. This narrows ruling Q0-a (no image for own entries) to "no image from an arbitrary host": the URL is built from a checked 11-character video id on YouTube's fixed host. Ruling, 2026-12-03; owner may overrule.
 
 ## Genres and recommendations

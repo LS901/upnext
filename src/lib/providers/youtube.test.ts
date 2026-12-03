@@ -57,7 +57,7 @@ test("reads every page of a playlist, keeping its order and only well-formed vid
   expect(captured[1].url.searchParams.get("pageToken")).toBe("PAGE2");
 });
 
-test("stops after 4 pages (200 videos), however long the playlist", async () => {
+test("stops after 20 pages (1,000 videos), however long the playlist", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL) => {
@@ -66,7 +66,7 @@ test("stops after 4 pages (200 videos), however long the playlist", async () => 
     }),
   );
   await getPlaylistVideoIds("PLinvented123");
-  expect(captured).toHaveLength(4);
+  expect(captured).toHaveLength(20);
 });
 
 test("the key goes in a header, never the URL (logs keep URLs)", async () => {
