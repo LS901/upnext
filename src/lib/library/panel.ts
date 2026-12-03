@@ -20,6 +20,8 @@ export type PanelEntry = {
   narrators: string | null;
   /** The play-again label rows use ("Watched again", ...). */
   again: string;
+  /** A season's number (0 for Specials); null for an item. */
+  seasonNumber: number | null;
   /** A season's episodes, air date and runtime; null for an item. Never a synopsis (INV-004). */
   season: Pick<SeasonRow, "episodeCount" | "airDate" | "runtimeMinutes"> | null;
   /** A season's details line, as My library's season rows read ("8 episodes · 2022 · Time to finish: 6 h 40 min"); null for an item. */
@@ -51,6 +53,19 @@ export type ItemPanel = {
   progress: { done: number; total: number; label: string } | null;
   counting: { kind: "season" | "book"; ownerId: string; items: { id: string; label: string; counted: boolean }[] } | null;
 };
+
+/** Season statuses that count as reached for the synopsis rule (spec section 5). */
+export const REACHED_STATUSES: EntryStatus[] = ["in_progress", "paused", "finished", "dropped"];
+
+/**
+ * Whether a season's synopsis is safe to show: the first season always, any
+ * season the user has reached, and the next one after their furthest (INV-004).
+ * Specials (0) show only once reached.
+ */
+export function synopsisShown(seasonNumber: number, reached: number[]): boolean {
+  if (reached.includes(seasonNumber)) return true;
+  return seasonNumber >= 1 && seasonNumber <= Math.max(0, ...reached) + 1;
+}
 
 /**
  * Everything the item panel shows for one item, combining the Up next queues
@@ -118,6 +133,7 @@ function itemEntries(itemId: string, rows: ItemRow[], series: SeriesRow | null):
       version: r.version,
       narrators: r.narrators,
       again: playAgainLabel(r.mediaType, r.version),
+      seasonNumber: null,
       season: null,
       details: null,
     })),
@@ -162,6 +178,7 @@ function showEntries(showId: string, shows: ShowRow[], queued: QueuedSeasonRow[]
       version: null,
       narrators: null,
       again: playAgainLabel("show", null),
+      seasonNumber: s.number,
       season: { episodeCount: s.episodeCount, airDate: s.airDate, runtimeMinutes: s.runtimeMinutes },
       details: seasonFacts(s).join(" · "),
     })),

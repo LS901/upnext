@@ -39,6 +39,8 @@ export async function importItem(
     score_count: details.scoreCount,
     // The refresh re-imports through here too, so it fills (and keeps current) genres.
     genres: details.genres,
+    overview: details.overview,
+    watch_providers: details.watchProviders,
     refreshed_at: now,
     refresh_attempted_at: now,
     provider_data_purged_at: null,
@@ -116,10 +118,12 @@ async function upsertSeasons(
     episode_count: s.episodeCount,
     air_date: s.airDate,
   });
-  // A season whose runtime couldn't be fetched leaves runtime_minutes out of
-  // the upsert, so a known runtime survives (a new season inserts null).
+  // A season whose request failed leaves runtime_minutes and overview out of
+  // the upsert, so known values survive (a new season inserts null).
   const groups = [
-    seasons.filter((s) => !s.runtimeUnavailable).map((s) => ({ ...row(s), runtime_minutes: s.runtimeMinutes })),
+    seasons
+      .filter((s) => !s.runtimeUnavailable)
+      .map((s) => ({ ...row(s), runtime_minutes: s.runtimeMinutes, overview: s.overview })),
     seasons.filter((s) => s.runtimeUnavailable).map(row),
   ];
 

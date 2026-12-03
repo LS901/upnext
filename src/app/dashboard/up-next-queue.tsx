@@ -4,6 +4,7 @@ import { dragName } from "@/app/library/drag-name";
 import { muted, queuedRef, QueuedSummary } from "@/app/library/rows";
 import { SortableQueue } from "@/app/library/sortable-queue";
 import { SubmitButton } from "@/app/library/submit-button";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { type UpNextRow } from "@/lib/library/queries";
 import { QUEUE_LABELS, targetFor, type Direction, type QueueType } from "@/lib/library/up-next-order";
@@ -44,16 +45,66 @@ export function Queue({ type, rows }: { type: QueueType; rows: UpNextRow[] }) {
   );
 }
 
+/**
+ * The queue narrowed to what's on the user's services, in the queue's order. Reordering
+ * is off (no drag, no Move buttons) because a subset can't be reordered fairly; the line
+ * under the list says so. A rent-only row carries a Rent chip.
+ */
+export function FilteredQueue({
+  type,
+  rows,
+  total,
+}: {
+  type: QueueType;
+  rows: { row: UpNextRow; rent: boolean }[];
+  total: number;
+}) {
+  const id = `queue-${type}`;
+  return (
+    <section aria-labelledby={id}>
+      <Card className="min-w-0 gap-3" size="sm">
+        <h3 id={id} className="px-(--card-spacing) text-base font-semibold">
+          {QUEUE_LABELS[type]}
+        </h3>
+        {rows.length > 0 && (
+          <div className="max-h-[36rem] overflow-y-auto">
+            <ul className="flex flex-col divide-y divide-border px-(--card-spacing)">
+              {rows.map(({ row, rent }) => (
+                <li key={row.entryId} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 py-3">
+                  <QueuedSummary row={row} href={`/library/item/${queuedRef(row).itemId}`} posterSize="sm" />
+                  <div className="flex w-full flex-wrap items-center gap-2">
+                    <StartForm entryId={row.entryId} />
+                    {rent && <Badge variant="outline">Rent</Badge>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className={`px-(--card-spacing) ${muted}`}>
+          Showing {rows.length} of {total}. Clear the filter to reorder.
+        </p>
+      </Card>
+    </section>
+  );
+}
+
+function StartForm({ entryId }: { entryId: string }) {
+  return (
+    <form action={setStatus}>
+      <input type="hidden" name="entryId" value={entryId} />
+      <input type="hidden" name="status" value="in_progress" />
+      <SubmitButton variant="default">Start</SubmitButton>
+    </form>
+  );
+}
+
 export function QueuedRow({ row, order }: { row: UpNextRow; order: string[] }) {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
       <QueuedSummary row={row} href={`/library/item/${queuedRef(row).itemId}`} posterSize="sm" />
       <div className="flex w-full flex-wrap items-center gap-2">
-        <form action={setStatus}>
-          <input type="hidden" name="entryId" value={row.entryId} />
-          <input type="hidden" name="status" value="in_progress" />
-          <SubmitButton variant="default">Start</SubmitButton>
-        </form>
+        <StartForm entryId={row.entryId} />
         <MoveButton entryId={row.entryId} order={order} direction="up" label="Move up" icon={ArrowUp} />
         <MoveButton entryId={row.entryId} order={order} direction="down" label="Move down" icon={ArrowDown} />
         <MoveButton entryId={row.entryId} order={order} direction="top" label="Move to top" icon={ArrowUpToLine} />

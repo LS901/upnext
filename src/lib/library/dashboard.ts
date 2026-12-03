@@ -2,8 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MediaType } from "@/lib/providers/types";
 import type { Database } from "@/lib/supabase/database.types";
-import { fetchAll } from "@/lib/supabase/fetch-all";
+import { fetchAll, fetchAllIn } from "@/lib/supabase/fetch-all";
 import { summarise, upcoming, withoutHidden, type DashboardStats, type RadarEntry } from "./dashboard-summary";
+import { pickNewSeasons, type CatalogueSeason, type TrackedSeason } from "./new-seasons";
 import { getMyLibrary, imageUrl, type LibraryView } from "./queries";
 import { filterView, type TabType } from "./type-filter";
 import type { QueueType } from "./up-next-order";
@@ -28,6 +29,8 @@ export type Dashboard = {
   stats: DashboardStats;
   radar: RadarEntry[];
   recentlyFinished: FinishedEntry[];
+  /** Seasons of followed shows not yet added; empty except on All and TV. */
+  newSeasons: CatalogueSeason[];
 };
 
 export const RECENTLY_FINISHED_LIMIT = 6;
@@ -49,12 +52,13 @@ export async function getDashboard(
   hidden: readonly QueueType[] = [],
 ): Promise<Dashboard> {
   const type = tab === "all" ? undefined : tab;
-  const [library, radar, recentlyFinished] = await Promise.all([
+  const [library, radar, recentlyFinished, newSeasons] = await Promise.all([
     getMyLibrary(supabase, userId),
     getRadar(supabase, userId, today, type),
     getRecentlyFinished(supabase, userId, type),
+    tab === "all" || tab === "show" ? getNewSeasons(supabase, userId, today) : [],
   ]);
-  return { library, stats: summarise(withoutHidden(filterView(library, tab), tab, hidden)), radar, recentlyFinished };
+  return { library, stats: summarise(withoutHidden(filterView(library, tab), tab, hidden)), radar, recentlyFinished, newSeasons };
 }
 
 /** Up next entries not out yet; with a `type`, only that type's (a season is TV). */
@@ -167,4 +171,53 @@ export async function getRecentlyFinished(supabase: Client, userId: string, type
     }
     return [];
   });
+}
+
+/**
+ * Seasons of the user's followed shows that they haven't added (see
+ * `pickNewSeasons`). Reads the user's own season entries and exclusions
+ * (filtered on `user_id`, INV-001), then the catalogue's seasons of those shows.
+ */
+export async function getNewSeasons(supabase: Client, userId: string, today: string): Promise<CatalogueSeason[]> {
+  const [entries, exclusions] = await Promise.all([
+    fetchAll((from, to) =>
+      supabase
+        .from("library_entries")
+        .select("id, status, season:seasons!inner(show_id, season_number)")
+        .eq("user_id", userId)
+        .not("season_id", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      supabase.from("progress_exclusions").select("season_id").eq("user_id", userId).order("season_id").range(from, to),
+    ),
+  ]);
+  const tracked: TrackedSeason[] = entries.flatMap((e) =>
+    e.season ? [{ showId: e.season.show_id, seasonNumber: e.season.season_number, status: e.status }] : [],
+  );
+  if (!tracked.length) return [];
+
+  // Followed shows only: one with a season that isn't Dropped (pickNewSeasons applies the same rule).
+  const followedIds = [...new Set(tracked.filter((t) => t.status !== "dropped").map((t) => t.showId))];
+  if (!followedIds.length) return [];
+
+  const rows = await fetchAllIn(followedIds, (chunk, from, to) =>
+    supabase
+      .from("seasons")
+      .select("id, show_id, season_number, air_date, show:items!inner(title, provider, image_ref, provider_data_purged_at)")
+      .in("show_id", chunk)
+      .order("id")
+      .range(from, to),
+  );
+  // A purged show has no air dates, so its higher seasons would all read "Date not announced".
+  const catalogue: CatalogueSeason[] = rows.filter((s) => s.show.provider_data_purged_at === null).map((s) => ({
+    seasonId: s.id,
+    showId: s.show_id,
+    showTitle: s.show.title,
+    imageUrl: imageUrl(s.show.provider, s.show.image_ref),
+    seasonNumber: s.season_number,
+    airDate: s.air_date,
+  }));
+  return pickNewSeasons(tracked, new Set(exclusions.map((x) => x.season_id)), catalogue, today);
 }

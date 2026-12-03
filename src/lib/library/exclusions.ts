@@ -118,3 +118,14 @@ export async function setBookExclusions(
   const mainLine = data.filter((b) => b.series_position !== null && Number.isInteger(b.series_position));
   await syncExclusions(bookOps(supabase, userId), mainLine.map((b) => b.id), new Set(counted));
 }
+
+/** Skips one season: it leaves the show's progress count, and a repeat changes nothing. */
+export async function excludeSeason(supabase: Client, userId: string, seasonId: string): Promise<void> {
+  const { error } = await supabase
+    .from("progress_exclusions")
+    .upsert({ user_id: userId, season_id: seasonId }, { onConflict: "user_id,season_id", ignoreDuplicates: true });
+  if (error) {
+    if (error.code === "23503") return; // the season is gone from the catalogue
+    throw error;
+  }
+}

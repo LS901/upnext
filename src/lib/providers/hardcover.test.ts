@@ -159,6 +159,8 @@ test("details map pages, audio minutes, narrators, the featured series and the x
       series: { providerId: "800", name: "Orchard Cycle", primaryBooksCount: 6, isCompleted: true, position: 1, positionLabel: "1" },
     },
     genres: ["Fantasy", "Mystery", "Adventure", "Romance", "Horror"],
+    overview: null,
+    watchProviders: null,
   });
   expect(sent(fn).body.query).not.toContain("description");
 });

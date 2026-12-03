@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { itemPanel } from "./panel";
+import { itemPanel, synopsisShown } from "./panel";
 import { emptyView, item, queuedSeason, season, series, show } from "./view-fixtures";
 import type { LibraryView } from "./queries";
 
@@ -156,5 +156,26 @@ describe("itemPanel", () => {
     const panel = itemPanel(withGroups([], { other: [own] }), "o1")!;
     expect(panel).toMatchObject({ manual: true, length: "24 episodes", mediaType: "other", progress: null, counting: null });
     expect(panel.entries[0]).toMatchObject({ startedAt: "2026-11-12T10:00:00Z", again: "Done again", label: null });
+  });
+});
+
+describe("synopsisShown", () => {
+  test("synopsisShown follows progress", () => {
+    expect(synopsisShown(1, [])).toBe(true);
+    expect(synopsisShown(2, [])).toBe(false);
+    expect(synopsisShown(3, [2])).toBe(true);
+    expect(synopsisShown(4, [2])).toBe(false);
+    expect(synopsisShown(2, [5])).toBe(true);
+    expect(synopsisShown(0, [])).toBe(false);
+    expect(synopsisShown(0, [0])).toBe(true);
+    expect(synopsisShown(6, [5])).toBe(true);
+  });
+
+  test("panel entries carry their season number", () => {
+    const view = withGroups([{ status: "finished", label: "Finished", rows: [show("Harbour Lights", [season(1, { status: "finished" })])] }], {
+      show: [queuedSeason("Harbour Lights", 2)],
+    });
+    expect(itemPanel(view, "Harbour Lights")!.entries.map((e) => e.seasonNumber)).toEqual([1, 2]);
+    expect(itemPanel(withGroups([], { movie: [item("m1")] }), "m1")!.entries[0].seasonNumber).toBeNull();
   });
 });
