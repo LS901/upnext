@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { Suspense, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Poster } from "@/components/poster";
@@ -60,22 +60,19 @@ export async function ItemPanelView({
   const panel = itemPanel(library, itemId);
   if (!panel) notFound();
   const catalogueItem = !panel.manual;
-  const [memberships, extras, watchSettings, watchCatalogue] = await Promise.all([
+  const [memberships, extras, watchSettings] = await Promise.all([
     getListMemberships(
       supabase,
       lists.map((l) => l.id),
     ),
     catalogueItem ? getItemExtras(supabase, itemId) : Promise.resolve(null),
     getWatchSettings(supabase, user.id),
-    catalogueItem && (panel.mediaType === "movie" || panel.mediaType === "show") ? getWatchCatalogue() : Promise.resolve(null),
   ]);
   const reached = panel.entries
     .filter((e) => e.seasonNumber !== null && REACHED_STATUSES.includes(e.status))
     .map((e) => e.seasonNumber!);
-  const rows =
-    extras && watchCatalogue
-      ? providerRows(extras.watchProviders, watchSettings.region, watchCatalogue, watchSettings.serviceIds)
-      : null;
+  const watchProviders =
+    extras?.watchProviders && (panel.mediaType === "movie" || panel.mediaType === "show") ? extras.watchProviders : null;
   // The catalogue show's TMDB id, for the season picker (the panel data does not carry it).
   let tmdbId: string | null = null;
   if (panel.mediaType === "show" && !panel.manual) {
@@ -115,12 +112,16 @@ export async function ItemPanelView({
 
       {extras?.overview && <p className="text-sm [overflow-wrap:anywhere]">{extras.overview}</p>}
 
-      {rows && (
-        <WhereToWatch
-          Heading={EntryHeading}
-          country={regionName(watchSettings.region)}
-          rows={rows}
-        />
+      {watchProviders && (
+        // Its own boundary: the TMDB catalogue never holds up the rest of the panel.
+        <Suspense fallback={null}>
+          <WhereToWatchSection
+            Heading={EntryHeading}
+            watchProviders={watchProviders}
+            region={watchSettings.region}
+            serviceIds={watchSettings.serviceIds}
+          />
+        </Suspense>
       )}
 
       {/* The label already says "Started", so it stands as its own line, not a term and value. */}
@@ -277,6 +278,24 @@ function Synopsis({ text, shown }: { text: string | undefined; shown: boolean })
 const linkClass =
   "inline-flex min-h-11 w-fit items-center text-sm text-accent-text underline underline-offset-4 lg:min-h-0";
 
+async function WhereToWatchSection({
+  Heading,
+  watchProviders,
+  region,
+  serviceIds,
+}: {
+  Heading: "h2" | "h3";
+  watchProviders: NonNullable<Awaited<ReturnType<typeof getItemExtras>>>["watchProviders"];
+  region: string;
+  serviceIds: number[];
+}) {
+  const catalogue = await getWatchCatalogue();
+  if (!catalogue) return null;
+  const rows = providerRows(watchProviders, region, catalogue, serviceIds);
+  if (!rows) return null;
+  return <WhereToWatch Heading={Heading} country={regionName(region)} rows={rows} />;
+}
+
 function WhereToWatch({
   Heading,
   country,
@@ -328,7 +347,7 @@ function WhereToWatch({
       )}
       {rows.link?.startsWith("https://") && (
         <a href={rows.link} target="_blank" rel="noopener noreferrer" className={linkClass}>
-          Open the full list on JustWatch<span className="sr-only"> (opens in a new tab)</span>
+          See all options on TMDB<span className="sr-only"> (opens in a new tab)</span>
         </a>
       )}
       <p className={muted}>Streaming data from JustWatch</p>

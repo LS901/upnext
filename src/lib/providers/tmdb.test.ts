@@ -292,7 +292,7 @@ test("a season listed twice is kept once, and a season with no number is dropped
   expect((await getTmdbShowSeasons("9200")).seasons.map((s) => s.number)).toEqual([1, 2]);
 });
 
-test("the season picker reads no overview, and no episode title reaches an import", async () => {
+test("season details read no overview, and no episode title reaches an import", async () => {
   stubFetch(SHOW_ROUTES);
   expect(JSON.stringify(await getTmdbDetails("show", "9002"))).not.toContain("SECRET");
 });
@@ -400,4 +400,28 @@ test("discover for TV maps shows", async () => {
 test("a failing discover throws ProviderError with its status", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => json({}, 503)));
   await expect(discoverTmdb("movie", "27")).rejects.toMatchObject({ name: "ProviderError", provider: "tmdb", status: 503 });
+});
+
+test("a TMDB request that never answers becomes a ProviderError with no status", async () => {
+  // A fetch that only ends when its signal aborts, like the real one.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          const fail = () => reject(new DOMException("aborted", "TimeoutError"));
+          if (init?.signal?.aborted) fail();
+          else init?.signal?.addEventListener("abort", fail);
+        }),
+    ),
+  );
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort());
+  await expect(searchTmdb("anything")).rejects.toMatchObject({ provider: "tmdb", status: null });
+}, 1000);
+
+test("the TMDB timeout is 5 seconds", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  stubFetch({ "/search/multi": search });
+  await searchTmdb("anything");
+  expect(timeout).toHaveBeenCalledWith(5000);
 });

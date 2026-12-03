@@ -42,8 +42,8 @@ export async function Dashboard({ userId, type, services = false }: { userId: st
   const view = filterView(library, type);
   // "On my services" exists on Movies and TV only; elsewhere `services` is ignored.
   const filterable = type === "movie" || type === "show";
-  const filter = filterable ? await servicesFilter(await createClient(), userId, type, view.upNext[type], services) : null;
   const empty = !view.groups.length && QUEUE_TYPES.every((t) => !view.upNext[t].length);
+  const filter = filterable && !empty ? await servicesFilter(await createClient(), userId, type, view.upNext[type], services) : null;
 
   const tabs = <TypeTabs current={type} counts={counts} hideWhenEmpty={["other"]} hrefFor={hrefFor} />;
   // Other has no provider, so no Recommended column; a missing column's room goes to its neighbours.
@@ -134,8 +134,12 @@ async function servicesFilter(
   rows: UpNextRow[],
   on: boolean,
 ): Promise<{ control: React.ReactNode; matches: { row: UpNextRow; rent: boolean }[] | null }> {
-  const [settings, catalogue] = await Promise.all([getWatchSettings(supabase, userId), getWatchCatalogue()]);
-  const mine = usableServices(settings.serviceIds, settings.region, catalogue);
+  const settings = await getWatchSettings(supabase, userId);
+  // The catalogue (a TMDB call) is read only while the filter is on; the control only
+  // needs to know whether any services are saved (setWatchServices validated them).
+  const mine = on && settings.serviceIds.length
+    ? usableServices(settings.serviceIds, settings.region, await getWatchCatalogue())
+    : settings.serviceIds;
   if (!mine.length) {
     return {
       control: (

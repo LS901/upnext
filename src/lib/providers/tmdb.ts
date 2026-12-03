@@ -13,6 +13,9 @@ import {
   type ShowSeasons,
 } from "./types";
 
+/** Every TMDB request gives up after this long, so a slow TMDB never hangs a page. */
+const REQUEST_TIMEOUT_MS = 5000;
+
 const DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
 
 type Json = Record<string, unknown>;
@@ -22,6 +25,7 @@ async function tmdbGet(path: string, params?: Record<string, string>): Promise<J
   const url = new URL(`${base}${path}`);
   for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
 
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(url, {
@@ -30,14 +34,18 @@ async function tmdbGet(path: string, params?: Record<string, string>): Promise<J
         Accept: "application/json",
       },
       cache: "no-store",
+      signal,
     });
   } catch {
-    throw new ProviderError("tmdb", null, "tmdb request failed (network)");
+    // A timeout or abort, like a network failure, has no status.
+    throw new ProviderError("tmdb", null, signal.aborted ? "tmdb request timed out" : "tmdb request failed (network)");
   }
   if (!res.ok) throw new ProviderError("tmdb", res.status);
   try {
     return (await res.json()) as Json;
   } catch {
+    // The timeout also covers reading the body.
+    if (signal.aborted) throw new ProviderError("tmdb", null, "tmdb request timed out");
     throw new ProviderError("tmdb", res.status, "tmdb returned invalid JSON");
   }
 }

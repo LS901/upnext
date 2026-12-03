@@ -198,15 +198,20 @@ export async function getNewSeasons(supabase: Client, userId: string, today: str
   );
   if (!tracked.length) return [];
 
-  const rows = await fetchAllIn([...new Set(tracked.map((t) => t.showId))], (chunk, from, to) =>
+  // Followed shows only: one with a season that isn't Dropped (pickNewSeasons applies the same rule).
+  const followedIds = [...new Set(tracked.filter((t) => t.status !== "dropped").map((t) => t.showId))];
+  if (!followedIds.length) return [];
+
+  const rows = await fetchAllIn(followedIds, (chunk, from, to) =>
     supabase
       .from("seasons")
-      .select("id, show_id, season_number, air_date, show:items!inner(title, provider, image_ref)")
+      .select("id, show_id, season_number, air_date, show:items!inner(title, provider, image_ref, provider_data_purged_at)")
       .in("show_id", chunk)
       .order("id")
       .range(from, to),
   );
-  const catalogue: CatalogueSeason[] = rows.map((s) => ({
+  // A purged show has no air dates, so its higher seasons would all read "Date not announced".
+  const catalogue: CatalogueSeason[] = rows.filter((s) => s.show.provider_data_purged_at === null).map((s) => ({
     seasonId: s.id,
     showId: s.show_id,
     showTitle: s.show.title,

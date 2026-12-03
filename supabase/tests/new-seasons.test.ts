@@ -103,4 +103,39 @@ describe("New seasons", () => {
     expect(data.map((r) => r.user_id)).toEqual([b.id]);
     expect(await getNewSeasons(b.client, b.id, TODAY)).toEqual([]);
   });
+
+  test("a purged followed show offers no new seasons", async () => {
+    // The 150-day purge nulls season air dates; without a guard every higher season reads "Date not announced".
+    const admin = adminClient();
+    const { data: show, error } = await admin
+      .from("items")
+      .insert({
+        provider: "tmdb" as const,
+        media_type: "show" as const,
+        provider_id: invented(),
+        title: "Ember Quay Saga",
+        provider_data_purged_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    itemIds.push(show.id);
+    const { data: seasons, error: seasonError } = await admin
+      .from("seasons")
+      .insert([1, 2, 3].map((n) => ({ show_id: show.id, season_number: n, air_date: null })))
+      .select("id, season_number");
+    if (seasonError) throw seasonError;
+    const c = await createTestUser("newseasons-c");
+    try {
+      const { error: e } = await c.client.from("library_entries").insert({
+        user_id: c.id,
+        season_id: seasons.find((s) => s.season_number === 1)!.id,
+        status: "finished",
+      });
+      if (e) throw e;
+      expect(await getNewSeasons(c.client, c.id, TODAY)).toEqual([]);
+    } finally {
+      await deleteTestUsers([c]);
+    }
+  });
 });

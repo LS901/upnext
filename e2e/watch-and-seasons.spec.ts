@@ -82,7 +82,7 @@ test("panel shows the movie synopsis and where to watch in United Kingdom, with 
   await expect(where.getByText("Invented Store", { exact: true })).toBeVisible();
   // No services saved yet, so nothing is marked as the user's.
   await expect(where.getByText("Yours", { exact: true })).toHaveCount(0);
-  await expect(where.getByRole("link", { name: /^Open the full list on JustWatch/ })).toHaveAttribute(
+  await expect(where.getByRole("link", { name: /^See all options on TMDB/ })).toHaveAttribute(
     "href",
     "https://www.themoviedb.org/movie/9601/watch?locale=GB",
   );
