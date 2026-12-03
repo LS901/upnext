@@ -136,38 +136,50 @@ async function dismissals(userId: string) {
   return data;
 }
 
-test("Not interested hides a suggestion for good, with Undo, and the row fills from further down", async ({ page, account }) => {
+test("Not interested takes a card out of the row, the rest slide along and the next title fills the end; Undo puts it back", async ({ page, account }) => {
   await page.goto("/search");
   const horror = row(page, "Horror films you might like");
   // Page 1's ten not yet owned fill the row; page 2's three wait their turn.
   await expect(horror.getByRole("listitem")).toHaveCount(10, SLOW);
   await expect(card(page, "Tallow Ward", horror)).toHaveCount(0);
+  const titles = () => horror.getByRole("listitem").getByRole("heading").allTextContents();
+  const before = await titles();
+  const at = before.indexOf("Moth Parlour");
+  expect(at).toBeGreaterThan(-1);
 
-  const notInterested = horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true });
-  const undo = horror.getByRole("button", { name: "Undo hiding Moth Parlour", exact: true });
-  await notInterested.click();
-  await expect(horror.getByRole("status")).toHaveText("Hidden from suggestions");
-  // The row doesn't move under the user, and focus lands on Undo.
-  await expect(horror.getByRole("listitem")).toHaveCount(10);
-  await expect(undo).toBeFocused();
+  await horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true }).click();
+  // Out of the row at once, and the row says so with an Undo.
+  await expect(card(page, "Moth Parlour", horror)).toHaveCount(0);
+  await expect(horror.getByRole("status")).toHaveText("Moth Parlour hidden");
+  // Focus moves to the card that slid into its place, so the next one is one key away.
+  await expect(horror.getByRole("button", { name: `Not interested in ${before[at + 1]}`, exact: true })).toBeFocused();
+  // The refreshed row: the same order without it, and the first title of page 2 at the end.
+  await expect.poll(titles, SLOW).toEqual([...before.filter((t) => t !== "Moth Parlour"), "Tallow Ward"]);
   // Kept as the provider's id alone (INV-007).
-  await expect.poll(() => dismissals(account.userId)).toEqual([{ provider: "tmdb", media_type: "movie", provider_id: "9305" }]);
+  expect(await dismissals(account.userId)).toEqual([{ provider: "tmdb", media_type: "movie", provider_id: "9305" }]);
 
+  // Undo puts it back where it was, the last tile drops off, and the card takes focus.
+  const undo = horror.getByRole("button", { name: "Undo hiding Moth Parlour", exact: true });
   await undo.click();
-  await expect(card(page, "Moth Parlour", horror)).toBeVisible();
-  await expect(notInterested).toBeFocused();
-  await expect.poll(() => dismissals(account.userId)).toEqual([]);
+  await expect.poll(titles, SLOW).toEqual(before);
+  await expect(horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true })).toBeFocused();
+  await expect(horror.getByRole("status")).toHaveText("");
+  expect(await dismissals(account.userId)).toEqual([]);
 
-  await notInterested.click();
-  await expect(undo).toBeVisible();
-  await expect.poll(() => dismissals(account.userId)).toHaveLength(1);
+  // Two in a row: each goes, and the row stays full from further down the pool.
+  await horror.getByRole("button", { name: "Not interested in Moth Parlour", exact: true }).click();
+  await expect(horror.getByRole("status")).toHaveText("Moth Parlour hidden");
+  await page.keyboard.press("Enter");
+  await expect(horror.getByRole("status")).toHaveText(`${before[at + 1]} hidden`);
+  await expect.poll(titles, SLOW).toEqual([...before.filter((t) => t !== "Moth Parlour" && t !== before[at + 1]), "Tallow Ward", "Ember Pew"]);
+  await expect.poll(() => dismissals(account.userId).then((d) => d.length)).toBe(2);
 
-  // Next visit: gone from every row, and the first film of page 2 takes its place.
+  // Next visit: still gone, from every row.
   await page.reload();
   await expect(horror.getByRole("listitem")).toHaveCount(10, SLOW);
   await expect(page.locator("[data-recs-loading]")).toHaveCount(0, SLOW);
   await expect(card(page, "Moth Parlour")).toHaveCount(0);
-  await expect(card(page, "Tallow Ward", horror)).toBeVisible();
+  await expect(card(page, before[at + 1])).toHaveCount(0);
   // Plain search results have no Not interested.
   await page.getByLabel("Search movies, TV, games and books").fill("Kestrel");
   await expect(card(page, "Kestrel Morning")).toBeVisible();
