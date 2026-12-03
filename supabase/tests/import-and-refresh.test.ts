@@ -92,6 +92,7 @@ function stubShow(id: string, name: string, seasons: SeasonSpec[], extra: Record
   for (const s of seasons) {
     tmdbRoutes[`/tv/${id}/season/${s.n}`] = {
       season_number: s.n,
+      overview: `INVENTED synopsis of season ${s.n}`,
       episodes: s.runtimes.map((runtime, i) => ({ name: `Episode ${i + 1}`, runtime })),
     };
   }
@@ -560,6 +561,40 @@ describe("catalogue import and refresh", () => {
       [1, 40, 1],
       [2, null, 2],
       [3, 30, 1],
+    ]);
+  });
+
+  test("import stores overviews and providers; a failed season request keeps the stored season overview", async () => {
+    const id = newId();
+    stubShow(
+      id,
+      "Invented Tidewatch",
+      [
+        { n: 1, runtimes: [40] },
+        { n: 2, runtimes: [60] },
+      ],
+      {
+        overview: "INVENTED show synopsis",
+        "watch/providers": { results: { GB: { link: "https://example.test/gb", flatrate: [{ provider_id: 8 }] } } },
+      },
+    );
+
+    const { itemId } = await importItem("tmdb", "show", id);
+    track(itemId);
+    expect(await getItem(itemId)).toMatchObject({
+      overview: "INVENTED show synopsis",
+      watch_providers: { GB: { link: "https://example.test/gb", flatrate: [8], free: [], ads: [], rent: [], buy: [] } },
+    });
+    expect((await getSeasons(itemId)).map((x) => [x.season_number, x.overview])).toEqual([
+      [1, "INVENTED synopsis of season 1"],
+      [2, "INVENTED synopsis of season 2"],
+    ]);
+
+    tmdbRoutes[`/tv/${id}/season/2`] = fail(500);
+    await importItem("tmdb", "show", id);
+    expect((await getSeasons(itemId)).map((x) => [x.season_number, x.overview])).toEqual([
+      [1, "INVENTED synopsis of season 1"],
+      [2, "INVENTED synopsis of season 2"],
     ]);
   });
 

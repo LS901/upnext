@@ -98,7 +98,7 @@ const ALLOWED_HEADERS = new Set(["authorization", "client-id", "accept", "conten
 
 const IGDB_BODIES = new Set([
   'search "lantern"; fields name,first_release_date,cover.image_id; limit 10;',
-  "fields name,first_release_date,cover.image_id,total_rating,total_rating_count,genres.name; where id = 5001; limit 1;",
+  "fields name,first_release_date,cover.image_id,total_rating,total_rating_count,genres.name,summary; where id = 5001; limit 1;",
   "fields hastily,normally,completely,count; where game_id = 5001;",
 ]);
 
@@ -110,7 +110,9 @@ function allowedQuery(url: URL): Record<string, string> | null {
   const path = url.href.startsWith(TWITCH) ? "twitch" : url.pathname;
   if (path === "twitch") return {};
   if (path === "/3/search/multi") return { query: "lantern", include_adult: "false" };
-  if (/^\/3\/(movie\/9001|tv\/9002|tv\/9002\/season\/[0-2])$/.test(path)) return {};
+  // Details ask for watch providers in the same request: a fixed value, nothing about the user.
+  if (/^\/3\/(movie\/9001|tv\/9002)$/.test(path)) return { append_to_response: "watch/providers" };
+  if (/^\/3\/tv\/9002\/season\/[0-2]$/.test(path)) return {};
   if (path === "/v4/games" || path === "/v4/game_time_to_beats") return {};
   return null;
 }

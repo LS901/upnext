@@ -1,6 +1,9 @@
 import "server-only";
 import {
   ProviderError,
+  cleanOverview,
+  type RegionAvailability,
+  type WatchProviders,
   type Genre,
   type ItemDetails,
   type SearchResult,
@@ -147,7 +150,39 @@ function listedSeasons(d: Json): ListedSeason[] {
   return out;
 }
 
-/** The fields read from an entry in a show's `seasons` list; never its overview. */
+const WAYS = ["flatrate", "free", "ads", "rent", "buy"] as const;
+
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * TMDB's `watch/providers` results, keeping only what is well formed: upper-case
+ * two-letter regions that are objects, whole-number provider ids once each, and a
+ * string link. A region left with no provider is dropped; none left is null.
+ */
+export function trimWatchProviders(raw: unknown): WatchProviders | null {
+  if (!isObject(raw)) return null;
+  const out: WatchProviders = {};
+  for (const [region, value] of Object.entries(raw)) {
+    if (!/^[A-Z]{2}$/.test(region) || !isObject(value)) continue;
+    const availability: RegionAvailability = {
+      link: str(value.link),
+      flatrate: [],
+      free: [],
+      ads: [],
+      rent: [],
+      buy: [],
+    };
+    for (const way of WAYS) {
+      const list = Array.isArray(value[way]) ? (value[way] as unknown[]) : [];
+      const ids = list.map((p) => (isObject(p) ? p.provider_id : null));
+      availability[way] = [...new Set(ids.filter((id): id is number => typeof id === "number" && Number.isInteger(id)))];
+    }
+    if (WAYS.some((way) => availability[way].length > 0)) out[region] = availability;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The fields read from an entry in a show's `seasons` list; never its overview (INV-004). */
 function seasonSummary({ entry: s, number }: ListedSeason): SeasonSummary {
   return { number, episodeCount: int(s.episode_count), airDate: str(s.air_date) };
 }
@@ -156,15 +191,15 @@ async function getSeason(tvId: string, listed: ListedSeason): Promise<SeasonDeta
   const s = listed.entry;
   const { number, episodeCount, airDate } = seasonSummary(listed);
   const season = { number, title: str(s.name), episodeCount, airDate };
-  // Only episode runtimes are read; overviews and episode titles are ignored.
-  // A failed season request (404, 429, 5xx) costs that season its runtime,
-  // not the whole show.
+  // Episode runtimes and the season's own overview are read; episode titles
+  // and overviews are ignored. A failed season request (404, 429, 5xx) costs
+  // that season its runtime and overview, not the whole show.
   let detail: Json;
   try {
     detail = await tmdbGet(`/tv/${encodeURIComponent(tvId)}/season/${number}`);
   } catch (err) {
     if (!(err instanceof ProviderError)) throw err;
-    return { ...season, runtimeMinutes: null, runtimeUnavailable: true };
+    return { ...season, runtimeMinutes: null, runtimeUnavailable: true, overview: null };
   }
   const episodes = Array.isArray(detail.episodes) ? (detail.episodes as Json[]) : [];
   const runtimes = episodes.map((e) => minutes(e.runtime)).filter((r): r is number => r !== null);
@@ -172,6 +207,7 @@ async function getSeason(tvId: string, listed: ListedSeason): Promise<SeasonDeta
     ...season,
     runtimeMinutes: runtimes.length ? runtimes.reduce((a, b) => a + b, 0) : null,
     runtimeUnavailable: false,
+    overview: cleanOverview(detail.overview),
   };
 }
 
@@ -191,7 +227,8 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (item: T) => Prom
 
 /**
  * A show's title and season list from its summary alone: one request, no
- * season details, so no runtimes (and no overviews, INV-004).
+ * season details, so no runtimes and no overviews (INV-004: the picker never
+ * shows a synopsis; only the import reads them, and the panel hides them).
  */
 export async function getTmdbShowSeasons(id: string): Promise<ShowSeasons> {
   const d = await tmdbGet(`/tv/${encodeURIComponent(id)}`);
@@ -205,7 +242,9 @@ export async function getTmdbDetails(
   id: string,
 ): Promise<ItemDetails> {
   const isMovie = mediaType === "movie";
-  const d = await tmdbGet(`/${isMovie ? "movie" : "tv"}/${encodeURIComponent(id)}`);
+  const d = await tmdbGet(`/${isMovie ? "movie" : "tv"}/${encodeURIComponent(id)}`, {
+    append_to_response: "watch/providers",
+  });
   const title = str(isMovie ? d.title : d.name);
   if (title === null) throw new ProviderError("tmdb", null, "tmdb details had no title");
 
@@ -229,5 +268,7 @@ export async function getTmdbDetails(
     seasons,
     book: null,
     genres: genreNames(d.genres),
+    overview: cleanOverview(d.overview),
+    watchProviders: trimWatchProviders(isObject(d["watch/providers"]) ? d["watch/providers"].results : null),
   };
 }

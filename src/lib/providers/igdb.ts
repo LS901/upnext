@@ -1,5 +1,5 @@
 import "server-only";
-import { ProviderError, type Genre, type ItemDetails, type SearchResult, type TimeToBeat } from "./types";
+import { ProviderError, cleanOverview, type Genre, type ItemDetails, type SearchResult, type TimeToBeat } from "./types";
 
 const DEFAULT_BASE_URL = "https://api.igdb.com/v4";
 const DEFAULT_TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -229,7 +229,7 @@ export async function getIgdbDetails(id: string): Promise<ItemDetails> {
   const [games, beats] = await Promise.all([
     igdbPost(
       "/games",
-      `fields name,first_release_date,cover.image_id,total_rating,total_rating_count,genres.name; where id = ${id}; limit 1;`,
+      `fields name,first_release_date,cover.image_id,total_rating,total_rating_count,genres.name,summary; where id = ${id}; limit 1;`,
     ),
     igdbPost("/game_time_to_beats", `fields hastily,normally,completely,count; where game_id = ${id};`).catch(
       (err: unknown) => {
@@ -269,5 +269,8 @@ export async function getIgdbDetails(id: string): Promise<ItemDetails> {
     seasons: null,
     book: null,
     genres: genreNames(g.genres),
+    // `summary` only: the storyline is never requested, it can carry spoilers.
+    overview: cleanOverview(g.summary),
+    watchProviders: null,
   };
 }
