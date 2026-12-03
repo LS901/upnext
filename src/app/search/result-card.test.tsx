@@ -2,8 +2,9 @@ import { expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { SearchResult } from "@/lib/providers/types";
 
-// The server action (and the server-only modules behind it) stays out of jsdom;
-// the form posts to this stand-in, which holds until the test lets it finish.
+// Server actions (and the server-only modules behind them) stay out of jsdom,
+// as Next sends a client only references to them. Add posts to this stand-in,
+// which holds until the test lets it finish.
 const actions = vi.hoisted(() => {
   let finish: () => void = () => {};
   return {
@@ -12,6 +13,8 @@ const actions = vi.hoisted(() => {
   };
 });
 vi.mock("./actions", () => ({ addItem: actions.addItem }));
+// The card's Not interested button (a client component) imports this one.
+vi.mock("./suggestion-actions", () => ({ setSuggestionHidden: vi.fn() }));
 
 const { ResultCard } = await import("./result-card");
 
