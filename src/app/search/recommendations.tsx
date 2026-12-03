@@ -74,7 +74,10 @@ export async function Row({
   const shown = suggestions
     .filter((r) => !owned.has(keyOf(r)) && !versions.has(r.providerId) && !dismissed.has(keyOf(r)))
     .slice(0, SHOWN_PER_ROW);
-  if (!shown.length) return null;
+  // Nothing to show: no row, unless the user dismissed their way to the end of
+  // it. Then the row stays (with its Undo, and focus on it) and says so.
+  const emptied = !shown.length && suggestions.some((r) => dismissed.has(keyOf(r)));
+  if (!shown.length && !emptied) return null;
 
   const title = rowTitle(row.mediaType, row.genre);
   const id = `recs-${row.mediaType}-${encodeURIComponent(row.genre).replace(/[^A-Za-z0-9-]/g, "_")}`;
@@ -88,8 +91,9 @@ export async function Row({
           </Heading>
         }
       >
+        {emptied && <p className="text-sm text-muted-foreground">Nothing more to suggest here for now.</p>}
         {/* Scrolls inside itself, so the page never scrolls sideways; every card holds a focusable control. */}
-        <ul className="-m-1 flex gap-3 overflow-x-auto p-1 pb-3">
+        <ul className={cn("-m-1 flex gap-3 overflow-x-auto p-1 pb-3", emptied && "hidden")}>
           {shown.map((r) => (
             <ResultCard
               key={keyOf(r)}

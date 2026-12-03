@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
  * drops its focus, and a keyboard user pressing Move up would lose their place.
  * Before hydration it's a plain submit button, so a caller that disables it must
  * also make its form harmless to send (the Move buttons post a no-op target).
- * An icon button passes its accessible name as `label`.
+ * An icon button passes its accessible name as `label`; `className` adds to
+ * the variant's classes.
  */
 export function SubmitButton({
   children,
@@ -20,12 +21,14 @@ export function SubmitButton({
   variant = "secondary",
   size = "default",
   label,
+  className,
 }: {
   children: ReactNode;
   disabled?: boolean;
   variant?: "default" | "secondary" | "ghost";
   size?: "default" | "sm" | "icon";
   label?: string;
+  className?: string;
 }) {
   const { pending } = useFormStatus();
   const off = disabled || pending;
@@ -37,7 +40,7 @@ export function SubmitButton({
       onClick={(e) => {
         if (off) e.preventDefault();
       }}
-      className={cn(buttonVariants({ variant, size }), "aria-disabled:cursor-default aria-disabled:opacity-40")}
+      className={cn(buttonVariants({ variant, size }), "aria-disabled:cursor-default aria-disabled:opacity-40", className)}
     >
       {children}
     </button>

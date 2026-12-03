@@ -186,6 +186,35 @@ test("Not interested takes a card out of the row, the rest slide along and the n
   await expect(page.getByRole("button", { name: /^Not interested/ })).toHaveCount(0);
 });
 
+test("dismissing the last card in a row keeps the row, says so, and Undo still works", async ({ page, account }) => {
+  // The stub's Comedy TV has two shows and no page 2, so two dismissals empty the row.
+  const admin = adminClient();
+  const pin = await admin.from("user_genre_pins").insert({ user_id: account.userId, media_type: "show", genre: "Comedy" });
+  if (pin.error) throw pin.error;
+  try {
+    await page.goto("/search");
+    const comedy = row(page, "Comedy TV you might like");
+    await expect(comedy.getByRole("listitem")).toHaveCount(2, SLOW);
+    await comedy.getByRole("button", { name: "Not interested in Brass Neighbours", exact: true }).click();
+    await expect(comedy.getByRole("button", { name: "Not interested in Quiet Rooms", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    // The row stays, empty, with the Undo for the last one, and focus on it.
+    await expect(comedy.getByText("Nothing more to suggest here for now.")).toBeVisible(SLOW);
+    const undo = comedy.getByRole("button", { name: "Undo hiding Quiet Rooms", exact: true });
+    await expect(undo).toBeFocused();
+    await expect(comedy.getByRole("status")).toHaveText("Quiet Rooms hidden");
+
+    await undo.click();
+    await expect(comedy.getByRole("button", { name: "Not interested in Quiet Rooms", exact: true })).toBeFocused(SLOW);
+    await expect(comedy.getByText("Nothing more to suggest here for now.")).toHaveCount(0);
+    await expect(comedy.getByRole("listitem")).toHaveCount(1);
+  } finally {
+    await admin.from("user_genre_pins").delete().eq("user_id", account.userId).eq("media_type", "show");
+    await admin.from("dismissed_suggestions").delete().eq("user_id", account.userId).eq("media_type", "show");
+  }
+});
+
 test("a genre pinned in settings comes first; Remove takes it away", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();

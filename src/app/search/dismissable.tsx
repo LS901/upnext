@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { EyeOff } from "lucide-react";
 import { SubmitButton } from "@/app/library/submit-button";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ type RowCtx = {
   restoring: string | null;
   dismiss: (s: Suggestion, item: HTMLElement | null) => void;
   arrived: (key: string) => void;
+  /** A card left the row (the refresh dropped it): it is no longer pending removal. */
+  left: (key: string) => void;
 };
 
 const RowContext = createContext<RowCtx | null>(null);
@@ -56,6 +58,15 @@ export function DismissRow({ heading, children }: { heading: ReactNode; children
   // Where focus goes once a dismissal has rendered: a card's button, or Undo.
   const focusNext = useRef<HTMLElement | "undo" | null>(null);
 
+  const left = useCallback((key: string) => {
+    setHidden((h) => {
+      if (!h.has(key)) return h;
+      const next = new Set(h);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
   useLayoutEffect(() => {
     const target = focusNext.current;
     if (!target) return;
@@ -88,14 +99,19 @@ export function DismissRow({ heading, children }: { heading: ReactNode; children
       setRestoring(null);
       setLast(null);
     },
+    left,
   };
 
   return (
     <RowContext value={ctx}>
       <div className="flex flex-col gap-1">
         {heading}
-        {/* The status is always in the page (empty, it takes no space), so screen readers announce each dismissal. */}
-        <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+        {/*
+          The status is always in the page, so screen readers announce each
+          dismissal, and its line's height is kept, so the cards never jump
+          down when it fills.
+        */}
+        <div className="flex min-h-6 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
           <p role="status" className="[overflow-wrap:anywhere]">
             {last ? `${last.title} hidden` : ""}
           </p>
@@ -115,7 +131,12 @@ export function DismissRow({ heading, children }: { heading: ReactNode; children
             >
               <Fields suggestion={last} hidden="0" />
               {/* Stays (and stays focused) until the card is back: then the card takes focus. */}
-              <SubmitButton variant="ghost" size="sm" label={`Undo hiding ${last.title}`}>
+              <SubmitButton
+                variant="ghost"
+                size="sm"
+                label={`Undo hiding ${last.title}`}
+                className="h-6 px-2 text-foreground underline underline-offset-2 lg:h-6"
+              >
                 Undo
               </SubmitButton>
             </form>
@@ -142,6 +163,9 @@ export function Dismissable({ suggestion, className, children }: { suggestion: S
 
   const restoring = ctx?.restoring === key;
   const arrived = ctx?.arrived;
+  const left = ctx?.left;
+  // Once the refreshed row drops this card, it is no longer waiting to go.
+  useEffect(() => () => left?.(key), [left, key]);
   useEffect(() => {
     if (!restoring || !arrived) return;
     ref.current?.querySelector<HTMLElement>(DISMISS_BUTTON)?.focus();
@@ -157,11 +181,13 @@ export function Dismissable({ suggestion, className, children }: { suggestion: S
         className,
         "transition-[width,margin,opacity] duration-200 motion-reduce:transition-none",
         arriving && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-right-4 motion-safe:duration-300",
-        // The row's gap is gap-3: the negative margin closes it as the card goes.
+        // Only the item narrows and clips; the card inside keeps its width, so
+        // it never reflows (and stretches the row) on its way out. The row's
+        // gap is gap-3: the negative margin closes it as the card goes.
         gone && "-mr-3 w-0 overflow-hidden opacity-0",
       )}
     >
-      {children}
+      <div className={cn(className, "h-full")}>{children}</div>
     </li>
   );
 }
